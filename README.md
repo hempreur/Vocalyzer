@@ -2,7 +2,7 @@
 
 Conversion vocale par IA en temps réel pour Windows 11, 100 % locale et gratuite. Aucun compte, aucun service en ligne, aucune télémétrie.
 
-> **Version 0.1.0.** Le code est complet et testé sur sa partie logicielle, mais il n'a **pas encore tourné sur un PC Windows équipé d'une RTX 4070**. Voir [docs/VALIDATION.md](docs/VALIDATION.md) pour ce qui est vérifié et ce qui reste à l'être.
+> **Version en développement.** Elle fonctionne en direct sur un PC Windows 11 avec RTX 4070 Laptop (environ 430 ms de latence en ULTRA QUALITY). Voir [docs/VALIDATION.md](docs/VALIDATION.md) pour ce qui est vérifié et ce qui reste à l'être.
 
 ## Installation
 

@@ -1,4 +1,4 @@
-# État des validations – 0.1.0
+# État des validations – 0.1.5
 
 ## Exécuté (Linux, processeur, sans carte son ni GPU, 23/12/2026)
 
@@ -15,17 +15,30 @@
 | Interface | Les 10 pages s'ouvrent ; chaque réglage du Studio atteint le moteur (hors écran) |
 | Scripts PowerShell | Syntaxe seulement |
 
+## Relevé sur le PC cible (i7-12650H, RTX 4070 Laptop, 23/12/2026)
+
+| Sujet | Résultat |
+|---|---|
+| Installation, entraînement, WASAPI, VB-CABLE | Fonctionnent |
+| Calcul IA par bloc | 76 à 95 ms en médiane, 95 à 135 ms au 95e centile, selon la session |
+| Latence en ULTRA QUALITY (version 0.1.2) | 415 à 490 ms |
+| Raccords entre blocs (vrais modèles, hors direct) | Mal recollés : 56-58 % avant la phase continue, 5-8 % ensuite avec des réglages proches |
+| Rendu 0.1.5 | Préféré à l'écoute parmi trois variantes (un auditeur) |
+
+Défaut connu : le synthétiseur produit de fines raies fixes dans les aigus, déjà présentes dans le modèle de base.
+
 ## Prévu dans l'intégration continue (`.github/workflows/tests.yml`), pas encore exécuté
 
 Installation sur un Windows propre, conversion avec les **poids officiels** ContentVec, RMVPE et RVC, compilation de l'EXE, désinstallation.
 
 ## À faire sur le PC cible (i7-12650H, RTX 4070 Laptop)
 
-- [ ] `Installer.bat`, puis premier lancement
-- [ ] WASAPI et VB-CABLE réels, raccourcis globaux, préécoute
+- [x] `Installer.bat`, premier lancement, WASAPI et VB-CABLE
+- [ ] Raccourcis globaux, préécoute
 - [ ] **Performances > Lancer le test** : temps de calcul réels
 - [ ] Latence mesurée dans chaque mode, et trajet du câble
-- [ ] Entraînement FP16 d'une voix, durée et VRAM
+- [x] Entraînement FP16 d'une voix
+- [ ] Pic de VRAM pendant l'entraînement
 - [ ] `python -m vocalyzer evaluer` : conservation de l'intonation et du volume
 - [ ] Écoute : naturel, rires, chuchotements, respiration, accents
 - [ ] `scripts/test_endurance.py --minutes 120`
