@@ -44,6 +44,9 @@ jobs:
         continue-on-error: true
         shell: powershell
         run: |
+          $k = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+          New-Item $k -Force | Out-Null
+          Set-ItemProperty $k EnableTransparency 1 -Type DWord
           $r = .venv/Scripts/python.exe tests/visuel_windows.py 2>&1 | ForEach-Object { "$_" }
           $c = $LASTEXITCODE
           $r | Where-Object { $_ -like '::*' }

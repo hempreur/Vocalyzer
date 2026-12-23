@@ -57,7 +57,7 @@ def accent(state: int, color: int) -> None:
     class D(ctypes.Structure):
         _fields_ = [("a", ctypes.c_int), ("d", ctypes.c_void_p), ("n", ctypes.c_size_t)]
     acc = A(state, 0, color, 0)
-    ctypes.windll.user32.SetWindowCompositionAttribute(
+    ctypes.WinDLL("user32").SetWindowCompositionAttribute(
         ctypes.c_void_p(int(w.winId())), ctypes.byref(D(19, ctypes.cast(ctypes.pointer(acc), ctypes.c_void_p), 16)))
 
 
@@ -65,7 +65,7 @@ try:
     t, r, b = mesure()
     print(f"::notice::Verre={w.glass} transparence={t:.0f}% rouge={r} bleu={b}", flush=True)
     if sys.platform == "win32":
-        for nom, etat in (("aucun effet", 0), ("flou simple", 3), ("acrylique", 4)):
+        for nom, etat in (("aucun effet", 0), ("teinte transparente", 2), ("flou simple", 3), ("acrylique", 4)):
             accent(etat, 0x30080A0C)
             v, r, b = mesure()
             print(f"::notice::{nom} : transparence={v:.0f}% rouge={r} bleu={b}", flush=True)
