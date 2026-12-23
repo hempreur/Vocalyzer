@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
 from .. import __version__, hardware, models, paths
 from ..audio import files, quality
 from ..config import CUSTOM, MODES, Engine
-from .style import CYAN, MAGENTA, OK, TEXT, VIOLET, WARN, icon
+from .style import CREAM, GOLD, LIGHT, OK, TEXT, WARN, icon
 from .widgets import (Avatar, Bind, Card, Gauge, Meter, ModeCard, Orb, Page, Param, Pill, Stat, Toggle, Waveform, button,
                       label, pix, row, titled)
 
@@ -147,7 +147,7 @@ class Dashboard(Page):
         self.sub = label("", "dim")
         self.pre = button("  Préécoute", self.ctx.preview_active, tip="Convertit un fichier parlé avec la voix active")
         self.pre.setObjectName("neon")
-        self.pre.setIcon(icon("onde", MAGENTA))
+        self.pre.setIcon(icon("onde", LIGHT))
         vv = QVBoxLayout()
         vv.setSpacing(3)
         vv.addWidget(label("Voix active", "cardtitle"))
@@ -187,7 +187,7 @@ class Dashboard(Page):
 
         c = titled(Card(), "ecran", "Performances", "(en direct)")
         self.side.append(c)
-        self.ga = {"gpu": Gauge("GPU"), "cpu": Gauge("CPU"), "vram": Gauge("VRAM", VIOLET), "ram": Gauge("RAM", CYAN)}
+        self.ga = {"gpu": Gauge("GPU"), "cpu": Gauge("CPU"), "vram": Gauge("VRAM", LIGHT), "ram": Gauge("RAM", CREAM)}
         h = QHBoxLayout()
         h.setSpacing(4)
         for w in self.ga.values():
@@ -197,7 +197,7 @@ class Dashboard(Page):
         self.lat = label("–", "value")
         h = QHBoxLayout()
         h.addStretch()
-        h.addWidget(pix("chrono", OK, 34))
+        h.addWidget(pix("chrono", LIGHT, 34))
         h.addSpacing(8)
         lv = QVBoxLayout()
         lv.setSpacing(0)
@@ -290,7 +290,7 @@ class Dashboard(Page):
         self.mo.set(st["out_db"] if run else -60)
         lat = st["latency_ms"]
         self.lat.setText(f"{lat:.0f} ms" if lat else "–")
-        self.lat.setStyleSheet(f"color:{OK if lat else TEXT};font-size:24px;font-weight:700")
+        self.lat.setStyleSheet(f"color:{LIGHT if lat else TEXT};font-size:24px;font-weight:700")
         self.st["inf"].set(f"{st['infer_p50']:.0f} ms" if st["infer_p50"] else "–")
         self.st["lost"].set(st["dropped"], WARN if st["dropped"] > 6 else TEXT)
         self.st["cut"].set(st["underruns"], WARN if st["underruns"] > 2 else TEXT)
@@ -307,7 +307,7 @@ class Dashboard(Page):
         g("vram", None if u["vram"] is None else u["vram"] / u["vram_total"],
           "–" if u["vram"] is None else f"{u['vram']:.1f} / {u['vram_total']:.0f} Go")
         r = u["ram"] / u["ram_total"]
-        self.ga["ram"].set(r, f"{u['ram']:.1f} / {u['ram_total']:.0f} Go", WARN if r > 0.92 else CYAN)
+        self.ga["ram"].set(r, f"{u['ram']:.1f} / {u['ram_total']:.0f} Go", WARN if r > 0.92 else CREAM)
 
 
 def fill_devices(ctx, w, k):
@@ -348,7 +348,7 @@ class Live(Page):
         c.add(self.info)
         self.v.addWidget(c)
         c = Card()
-        self.wo, self.mo = Waveform(VIOLET, 110), Meter()
+        self.wo, self.mo = Waveform(GOLD, 110), Meter()
         c.add(self.wo, self.mo)
         self.v.addWidget(c)
         self.b = Bind(self.ctx, lambda: self.ctx.s.voice)

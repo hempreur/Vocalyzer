@@ -12,7 +12,7 @@ jobs:
     env:
       PYTHONUTF8: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Installation sur un Windows propre (sans GPU)
         shell: powershell
         run: ./scripts/installer.ps1 -Cpu -Auto
@@ -40,12 +40,16 @@ jobs:
           if (Select-String -Path "$env:LOCALAPPDATA/NeuralVoiceStudio/journaux/interface.log" -Pattern 'CRITICAL','Traceback' -Quiet) { throw 'Erreur dans le journal' }
           if (-not (Test-Path "$env:LOCALAPPDATA/NeuralVoiceStudio/raccourcis.txt")) { throw 'Mise a jour des raccourcis non faite' }
           Get-Process pythonw | Stop-Process -Force
+      - name: Transparence de la fenetre
+        continue-on-error: true
+        shell: powershell
+        run: .venv/Scripts/python.exe tests/visuel_windows.py
       - name: Installateur EXE
         shell: powershell
         run: |
           choco install innosetup -y --no-progress
           ./scripts/compiler_installateur.ps1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: installateur-windows
           path: dist/*.exe
