@@ -80,7 +80,7 @@ try:
     for i in range(0, len(s), 3900):          # une annotation ne dépasse pas 4 Ko
         print(f"::notice title=PHOTO {i // 3900}::{s[i: i + 3900]}", flush=True)
     ok = w.desk and a[2] - a[0] > b[2] - b[0] + 15          # plus bleu à gauche qu'à droite
-except Exception as e:
+except Exception:
     import traceback
     print("::error::" + traceback.format_exc()[-1500:].replace("\n", "%0A"), flush=True)
     os._exit(2)
