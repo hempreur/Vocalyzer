@@ -63,6 +63,10 @@ class DriftReader:
 
     def read(self, n: int) -> np.ndarray:
         ring = self.ring
+        if self.base_margin < n + 96:
+            # l'arrivée d'un bloc peut glisser d'un tampon entier : la réserve doit le couvrir
+            self.base_margin = n + 96
+            self.margin = max(self.margin, self.base_margin)
         if not self.playing:
             if len(ring) < n + self.GUARD:
                 self.wait = None
