@@ -15,13 +15,13 @@ class Engine:
     context: int = 200
     crossfade: int = 4
     index_rate: float = 0.3
-    safety_ms: float = 10.0   # réserve anti-saccades avant la sortie
+    safety_ms: float = 18.0   # réserve anti-saccades avant la sortie
 
 
 MODES: dict[str, Engine] = {
-    "ULTRA LOW LATENCY": Engine(block=6, context=100, crossfade=2, index_rate=0.0, safety_ms=5),
-    "BALANCED": Engine(block=12, context=200, crossfade=4, index_rate=0.3, safety_ms=10),
-    "ULTRA QUALITY": Engine(block=25, context=300, crossfade=4, index_rate=0.5, safety_ms=15),
+    "ULTRA LOW LATENCY": Engine(block=6, context=100, crossfade=2, index_rate=0.0, safety_ms=12),
+    "BALANCED": Engine(block=12, context=200, crossfade=4, index_rate=0.3, safety_ms=18),
+    "ULTRA QUALITY": Engine(block=25, context=300, crossfade=4, index_rate=0.5, safety_ms=25),
 }
 CUSTOM = "CUSTOM"
 
@@ -31,7 +31,7 @@ class Voice:
     pitch: float = 0.0        # demi-tons
     formant: float = 0.0      # demi-tons
     envelope: float = 0.8     # 1 = suit exactement le volume du micro
-    vad_skip: bool = True     # ne calcule pas l'IA pendant les silences
+    idle_skip: bool = False   # repos de l'IA pendant les silences (économie de GPU)
 
 
 @dataclass

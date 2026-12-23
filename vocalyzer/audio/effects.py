@@ -242,7 +242,7 @@ class SpeechDetector:
     def __call__(self, x) -> bool:
         for f in x.reshape(-1, FRAME):
             e = float(np.sqrt(np.mean(f * f))) + 1e-7
-            self.floor = min(max(self.floor * 1.003, 3e-5), 0.02) if e > self.floor else 0.7 * self.floor + 0.3 * e
+            self.floor = min(max(self.floor * 1.0003, 3e-5), 0.02) if e > self.floor else 0.7 * self.floor + 0.3 * e
             if e > max(3.0 * self.floor, 2e-4):
                 self.hold = 30
             elif self.hold:

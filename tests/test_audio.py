@@ -216,3 +216,19 @@ def test_nettoyage_retire_les_silences(speechlike):
     y = quality.clean(x)
     assert 7 * SR < len(y) < 9.5 * SR and np.abs(y).max() <= 0.9
     assert all(SR <= len(s) <= 3.7 * SR for s in quality.slices(y))
+
+
+@pytest.mark.parametrize("block", [2880, 5760, 12000])
+@pytest.mark.parametrize("n", [441, 480, 1056])
+def test_aucun_echantillon_perdu_avec_des_blocs_irreguliers(block, n):
+    """Blocs livrés avec 0 à 15 ms de retard, tampons de pilote quelconques, 60 s simulées."""
+    ring, rng = Ring(SR * 3), np.random.default_rng(0)
+    rd = DriftReader(ring, margin=864, max_extra_ms=block / 48 + 60)
+    due, k = [block + rng.integers(0, 720)], 0
+    for t in range(0, SR * 60, n):
+        while due[-1] <= t:
+            ring.write(np.ones(block, np.float32))
+            k += 1
+            due.append((k + 1) * block + rng.integers(0, 720))
+        rd.read(n)
+    assert rd.skips == 0 and rd.underruns <= 2 and len(ring) < block + 5000

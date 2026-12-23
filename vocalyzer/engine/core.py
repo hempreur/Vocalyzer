@@ -44,7 +44,7 @@ class AudioEngine:
         self._reset_stats()
 
     def _reset_stats(self):
-        self.dropped = self.ai_errors = self.streak = 0
+        self.dropped = self.ai_errors = self.streak = self.block_errors = 0
         self.infer = collections.deque(maxlen=200)
         self.levels = {"in": 0.0, "out": 0.0}
         self.lat = None
@@ -86,7 +86,8 @@ class AudioEngine:
         self.fade_prev = None
         margin = int(eng.safety_ms * SR / 1000)
         self.rout = Ring(SR * 3)
-        self.out = DriftReader(self.rout, margin)
+        burst = eng.block * 10 + 60       # un bloc entier peut être en attente : ce n'est pas un retard
+        self.out = DriftReader(self.rout, margin, max_extra_ms=burst)
         self.mon = self.aux = None
         try:
             if r.aux_on:
@@ -96,7 +97,7 @@ class AudioEngine:
             self.streams["output"] = self.backend.open_output(r.output, self._play, r.exclusive)
             if r.monitor_on:
                 self.rmon = Ring(SR * 3)
-                self.mon = DriftReader(self.rmon, margin + 480)
+                self.mon = DriftReader(self.rmon, margin + 480, max_extra_ms=burst)
                 self.streams["monitor"] = self.backend.open_output(r.monitor, lambda n, t: self.mon.read(n))
             self.streams["input"] = self.backend.open_input(r.input, self._capture, r.exclusive)
         except Exception:
@@ -113,8 +114,13 @@ class AudioEngine:
 
     def _watchdog(self) -> None:
         """Détecte un périphérique débranché et relance l'audio à son retour."""
+        tick = 0
         while self.running:
             time.sleep(0.5)
+            tick += 1
+            if tick % 20 == 0:          # relevé toutes les 10 s, pour le diagnostic
+                st = {k: v for k, v in self.status(peek=True).items() if not k.startswith("wave")}
+                log.info("Relevé %s mode=%s marge=%.0f ms", st, self.s.mode, self.out.margin / 48)
             if not self.running or all(s.alive() for s in list(self.streams.values())):
                 continue
             with self.ops:
@@ -177,7 +183,9 @@ class AudioEngine:
             try:
                 y = self._process(x)
             except Exception as e:
-                log.exception("Bloc perdu")
+                self.block_errors += 1
+                if self.block_errors <= 5 or self.block_errors % 500 == 0:
+                    log.exception("Bloc perdu n°%d", self.block_errors)
                 self.error = f"{type(e).__name__} : {e}"
                 y = np.zeros(B, np.float32)
             conv = self.converter
@@ -198,9 +206,14 @@ class AudioEngine:
             return x
         if conv is None or conv.block * FRAME != len(x):
             return np.zeros_like(x)
-        if self.s.voice.vad_skip and not self.speech:
-            return conv.silence(x)
         try:
+            if self.s.voice.idle_skip and not self.speech:
+                y = conv.silence(x)
+                # même durée qu'un calcul : sinon la sortie prend de l'avance puis se coupe
+                # à la reprise de la parole
+                if self.infer:
+                    time.sleep(min(float(np.median(self.infer)) / 1000, len(x) / SR / 2))
+                return y
             y = conv.process(x)
             self.infer.append(conv.timing.total)
             self.streak = 0
@@ -266,11 +279,12 @@ class AudioEngine:
         rec, self.recorder = self.recorder, None
         return rec.close() if rec else None
 
-    def status(self) -> dict:
+    def status(self, peek: bool = False) -> dict:
         inf = np.array(self.infer) if self.infer else None
         wi, wo = list(self.wave_in), list(self.wave_out)
-        self.wave_in.clear()
-        self.wave_out.clear()
+        if not peek:
+            self.wave_in.clear()
+            self.wave_out.clear()
         active = bool(self.running and self.converter and self.expect_voice and not self.bypass and not self.muted)
         return {
             "running": self.running, "state": self.state, "error": self.error,
@@ -281,7 +295,7 @@ class AudioEngine:
             "infer_p50": round(float(np.percentile(inf, 50)), 1) if inf is not None else None,
             "infer_p95": round(float(np.percentile(inf, 95)), 1) if inf is not None else None,
             "block_ms": self.s.engine().block * 10,
-            "dropped": self.dropped, "ai_errors": self.ai_errors,
+            "dropped": self.dropped, "ai_errors": self.ai_errors + self.block_errors,
             "underruns": self.out.underruns if self.running else 0,
             "skips": self.out.skips if self.running else 0,
             "drift_ppm": round((self.out.ratio - 1) * 1e6) if self.running else 0,

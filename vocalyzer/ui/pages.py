@@ -174,8 +174,8 @@ class Live(Page):
               self.b.param("formant", "Formants", -6, 6, 0.5, "demi-tons", "Taille apparente du conduit vocal."),
               self.b.param("envelope", "Suivi du volume", 0, 1, 0.05, "",
                            "1 : reproduit fidèlement vos variations de volume."),
-              self.b.check("vad_skip", "Mettre l'IA au repos pendant les silences",
-                           "Économise le GPU. Désactivez si des chuchotements sont coupés."))
+              self.b.check("idle_skip", "Mettre l'IA au repos pendant les silences",
+                           "Économise le GPU. Peut couper des chuchotements ou des débuts de mots."))
         m = Card("Mode de performances")
         self.mode = QComboBox()
         self.mode.addItems([*MODES, CUSTOM])

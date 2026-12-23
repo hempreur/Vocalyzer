@@ -95,6 +95,7 @@ def test_enveloppe_suit_le_micro(random_voice, tiny_content, pitch_model):
     c = make(random_voice, tiny_content, pitch_model, Engine(block=20, context=60, crossfade=2), envelope=1.0)
     n = c.ret * FRAME
     ramp = torch.linspace(0.01, 0.5, n)
+    c.win = c.win.clone()
     c.win[-n:] = ramp * torch.randn(n)
     y = c._match_envelope(torch.randn(n) * 0.2)
     assert 0.8 < y[: n // 4].std() / c.win[-n: -3 * n // 4].std() < 1.25
@@ -112,3 +113,21 @@ def test_pth_piege_refuse(tmp_path):
     with pytest.raises(ValueError):
         VoiceModel(p, CPU, False)
     assert not (tmp_path / "x").exists()
+
+
+def test_silence_puis_parole_depuis_un_autre_fil(random_voice, tiny_content, pitch_model, speechlike):
+    """Régression : modifier l'état hors du mode inférence faisait échouer chaque silence."""
+    import threading
+    c = make(random_voice, tiny_content, pitch_model, Engine(block=6, context=60, crossfade=2))
+    x, errs = speechlike(0.06), []
+
+    def run():
+        try:
+            for f in (c.process, c.silence, c.silence, c.process, c.push, c.process, lambda _: c.reset(), c.process):
+                f(x)
+        except Exception as e:
+            errs.append(e)
+    t = threading.Thread(target=run)
+    t.start()
+    t.join()
+    assert not errs

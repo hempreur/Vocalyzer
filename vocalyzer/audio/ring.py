@@ -56,7 +56,7 @@ class DriftReader:
         self.ring, self.margin, self.base_margin = ring, margin, margin
         self.sr, self.max_extra = sr, int(max_extra_ms * sr / 1000)
         self.frac, self.ratio = 0.0, 1.0
-        self.playing = False
+        self.playing, self.wait = False, None
         self.underruns = self.skips = 0
         self._min, self._count, self._calm = 1 << 60, 0, 0
         self.last = 0.0
@@ -64,9 +64,17 @@ class DriftReader:
     def read(self, n: int) -> np.ndarray:
         ring = self.ring
         if not self.playing:
-            if len(ring) < self.margin + n + self.GUARD:
+            if len(ring) < n + self.GUARD:
+                self.wait = None
                 return np.zeros(n, np.float32)
-            self.playing = True
+            # Les blocs arrivent d'un coup : attendre `margin` APRÈS l'arrivée laisse
+            # exactement cette réserve quand le bloc suivant arrivera.
+            if self.wait is None:
+                self.wait = self.margin + n
+            if self.wait > 0:
+                self.wait -= n
+                return np.zeros(n, np.float32)
+            self.playing, self.wait = True, None
             fade_in = True
             self._min, self._count, self.ratio = 1 << 60, 0, 1.0
         else:
@@ -76,7 +84,7 @@ class DriftReader:
             # coupure : court fondu vers le silence puis reconstitution de la réserve
             self.playing = False
             self.underruns += 1
-            self.margin = min(self.margin + self.sr // 200, self.base_margin + self.sr // 20)
+            self.margin = min(self.margin + self.sr // 100, self.base_margin + self.sr // 12)
             out = np.zeros(n, np.float32)
             k = min(n, 96)
             out[:k] = self.last * np.linspace(1, 0, k, dtype=np.float32)
@@ -118,7 +126,7 @@ class DriftReader:
         self._count += n
         if self._count >= self.sr:
             err = (self._min - self.margin) / self.sr       # secondes d'écart
-            self.ratio = 1.0 + float(np.clip(err * 0.4, -0.004, 0.004))
+            self.ratio = 1.0 + float(np.clip(err * 0.2, -0.004, 0.004))
             if abs(err) < 0.0005:
                 self.ratio = 1.0
                 self.frac = 0.0

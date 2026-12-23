@@ -23,7 +23,7 @@ def main():
     o = a.parse_args()
     st = Store()
     s = st.load()
-    s.voice.vad_skip = False                 # charge maximale, même en silence
+    s.voice.idle_skip = False                 # charge maximale, même en silence
     c, errors, last = Client(), [], {}
     c.call("configure", settings=config.to_dict(s), profile=st.profile(s.profile_id) if s.profile_id else None)
     c.call("start", None, errors.append)

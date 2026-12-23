@@ -12,7 +12,7 @@
 | Saccades, « Blocs perdus » augmente | Le GPU ne suit pas, souvent à cause d'un jeu. Passez à un mode plus lent ou limitez les images par seconde du jeu. Branchez le PC sur secteur. |
 | « Coupures de sortie » augmente | Augmentez la réserve anti-saccades (mode CUSTOM). |
 | Voix robotique | Ajustez la transposition, enregistrez des échantillons plus propres, essayez BALANCED. |
-| Chuchotements coupés | Décochez « Mettre l'IA au repos pendant les silences » et désactivez le Noise Gate. |
+| Chuchotements coupés | Vérifiez que n'est pas cochée l'option « Mettre l'IA au repos pendant les silences » et désactivez le Noise Gate. |
 | Je m'entends en double | Désactivez « M'entendre » ou « Écouter ce périphérique » dans Windows. |
 | Le mode exclusif échoue | Le matériel n'accepte pas 48 kHz ou un autre logiciel l'utilise : décochez-le. |
 | Mémoire vidéo insuffisante | Fermez les jeux et logiciels 3D. L'entraînement réduit déjà seul la taille des lots. |

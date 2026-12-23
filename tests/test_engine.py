@@ -84,7 +84,7 @@ class DelayConv:
 
 def settings(block=6, **kw):
     s = Settings(mode="CUSTOM", custom=Engine(block=block, context=60, crossfade=2, safety_ms=10))
-    s.voice.vad_skip = False
+    s.voice.idle_skip = False
     s.routing = Routing(**kw)
     return s
 
@@ -108,7 +108,10 @@ def true_delay(be):
 
 
 def test_latence_affichee_egale_latence_reelle(noise):
-    be = FakeBackend(noise)
+    # bruit grave : sa corrélation résiste à la légère variation de vitesse de lecture
+    from scipy.signal import butter, sosfilt
+    low = sosfilt(butter(4, [80, 400], "band", fs=SR, output="sos"), noise).astype(np.float32)
+    be = FakeBackend(low * 3)
     e = AudioEngine(be, settings())
     e.converter, e.expect_voice = DelayConv(), True
     e.start()
@@ -329,3 +332,45 @@ def test_moteur_dans_un_vrai_processus_separe():
     finally:
         c.close()
     assert c.dead()
+
+
+class GpuConv(DelayConv):
+    """Temps de calcul irrégulier d'un GPU de portable ; quasi nul pendant les silences."""
+    def __init__(self, block=12):
+        super().__init__(block)
+        self.rng = np.random.default_rng(0)
+
+    def process(self, x):
+        self.sleep = self.rng.uniform(0.020, 0.032)
+        y = super().process(x)
+        self.timing.total = self.sleep * 1000
+        return y
+
+    def push(self, x): ...
+    def silence(self, x): return np.zeros_like(x)
+    def reset(self): ...
+
+
+@pytest.mark.parametrize("skip", [False, True])
+def test_pas_de_micro_coupures_avec_calcul_irregulier(noise, skip):
+    s = settings(block=12)
+    s.voice.idle_skip = skip
+    talk = (np.arange(len(noise)) // (SR * 3 // 4)) % 2          # alterne parole et silence
+    e = AudioEngine(FakeBackend(noise * talk), s)
+    e.converter, e.expect_voice = GpuConv(), True
+    e.start()
+    time.sleep(12)
+    st = e.status()
+    e.stop()
+    print("coupures", st["underruns"], "perdus", st["dropped"], "latence", st["latency_ms"])
+    assert st["underruns"] <= 1 and st["dropped"] == 0 and st["skips"] == 0
+    assert len(e.rout) < SR
+
+
+def test_longue_phrase_jamais_prise_pour_du_silence():
+    """10 s de voix faible sans pause au-dessus d'un léger souffle."""
+    from vocalyzer.audio.effects import SpeechDetector
+    d, rng = SpeechDetector(), np.random.default_rng(0)
+    d((rng.standard_normal(SR) * 3e-4).astype(np.float32))
+    v = (rng.standard_normal(SR * 10) * 0.006).astype(np.float32)
+    assert all(d(v[i: i + 5760]) for i in range(0, len(v) // 5760 * 5760, 5760))

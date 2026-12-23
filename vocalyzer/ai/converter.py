@@ -53,18 +53,21 @@ class Converter:
         """Retard algorithmique maximal (échantillons), hors durée du bloc et calcul."""
         return (self.fade + SEARCH) * FRAME
 
+    @torch.inference_mode()
     def reset(self) -> None:
         self.win = torch.zeros(self.frames * FRAME, device=self.device)
         self.f0 = torch.zeros(self.frames, device=self.device)
         self.tail = torch.zeros(self.fade * FRAME, device=self.device)
         self.timing = Timing()
 
+    @torch.inference_mode()
     def push(self, x: np.ndarray) -> None:
         """Fait avancer le contexte sans lancer l'IA (silence, conversion coupée)."""
         b = torch.from_numpy(np.ascontiguousarray(x, np.float32)).to(self.device, non_blocking=True)
         self.win = torch.cat((self.win[len(b):], b))
         self.f0 = torch.cat((self.f0[self.block:], self.f0.new_zeros(self.block)))
 
+    @torch.inference_mode()
     def silence(self, x: np.ndarray) -> np.ndarray:
         """Bloc silencieux : termine proprement le fondu du bloc précédent."""
         self.push(x)
