@@ -1,16 +1,37 @@
 """Périphériques Windows via PortAudio (WASAPI en priorité)."""
 from __future__ import annotations
 
+import functools
+import logging
+import threading
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from typing import Protocol
 
 import numpy as np
 
 from ..config import SR
 
+log = logging.getLogger("audio")
+
 VIRTUAL_HINTS = ("cable input", "cable-a input", "cable-b input", "voicemeeter", "vb-audio")
 APIS = ("Windows WASAPI", "Core Audio", "ALSA", "MME")
+
+
+def on_audio_thread(fn):
+    """Exécute la méthode dans l'unique fil PortAudio du moteur.
+
+    WASAPI repose sur COM : un flux ne démarre que depuis un fil où COM est initialisé.
+    PortAudio le fait dans le fil qui l'initialise ; tous les appels doivent donc y passer.
+    """
+    @functools.wraps(fn)
+    def wrap(self, *a, **kw):
+        pool = self.pool
+        if threading.current_thread() in pool._threads:
+            return fn(self, *a, **kw)
+        return pool.submit(fn, self, *a, **kw).result()
+    return wrap
 
 
 class Stream(Protocol):
@@ -23,15 +44,22 @@ class SoundDeviceBackend:
     """Flux réels. Les noms sont stockés sous la forme « API|nom »."""
 
     def __init__(self):
-        import sounddevice
+        self.pool = ThreadPoolExecutor(1, "portaudio")
+        self._load()
+
+    @on_audio_thread
+    def _load(self) -> None:
+        import sounddevice          # initialise PortAudio et COM dans CE fil
         self.sd = sounddevice
 
+    @on_audio_thread
     def refresh(self) -> None:
         """PortAudio ne voit les nouveaux périphériques qu'après réinitialisation
         (à n'appeler que lorsque tous les flux sont fermés)."""
         self.sd._terminate()
         self.sd._initialize()
 
+    @on_audio_thread
     def devices(self) -> dict:
         apis = self.sd.query_hostapis()
         present = [a["name"] for a in apis]
@@ -76,8 +104,10 @@ class SoundDeviceBackend:
             kw.update(channels=min(native, channels), extra_settings=self.sd.WasapiSettings(auto_convert=True))
         else:
             kw.update(channels=min(native, channels))
-        return _SdStream(cls(**kw))
+        log.info("Ouverture %s : %s (%s), WASAPI=%s, exclusif=%s", kind, info["name"], native, wasapi, exclusive)
+        return _SdStream(cls(**kw), self.pool, f"{'Entrée' if kind == 'input' else 'Sortie'} « {info['name']} »")
 
+    @on_audio_thread
     def open_input(self, dev: str, cb: Callable[[np.ndarray, float], None], exclusive=False) -> Stream:
         def callback(data, frames, t, status):
             s.beat = time.monotonic()
@@ -86,6 +116,7 @@ class SoundDeviceBackend:
         s.start()
         return s
 
+    @on_audio_thread
     def open_output(self, dev: str, cb: Callable[[int, float], np.ndarray], exclusive=False) -> Stream:
         def callback(data, frames, t, status):
             s.beat = time.monotonic()
@@ -96,12 +127,18 @@ class SoundDeviceBackend:
 
 
 class _SdStream:
-    def __init__(self, st):
-        self.st, self.beat = st, time.monotonic()
+    def __init__(self, st, pool, name):
+        self.st, self.pool, self.name, self.beat = st, pool, name, time.monotonic()
 
+    @on_audio_thread
     def start(self):
         self.beat = time.monotonic() + 1.0
-        self.st.start()
+        try:
+            self.st.start()
+        except Exception as e:
+            log.exception("Démarrage refusé : %s", self.name)
+            self.close()
+            raise RuntimeError(f"{self.name} : démarrage refusé par Windows ({e})") from e
 
     @property
     def latency(self) -> float:
@@ -112,6 +149,7 @@ class _SdStream:
         # un micro USB débranché cesse d'appeler le callback sans erreur explicite
         return self.st.active and time.monotonic() - self.beat < 1.5
 
+    @on_audio_thread
     def close(self):
         try:
             self.st.abort()
