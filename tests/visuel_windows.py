@@ -25,25 +25,51 @@ app.setStyleSheet(QSS)
 back = QWidget(None, Qt.FramelessWindowHint)
 back.setGeometry(app.primaryScreen().geometry())
 w = Window(FakeClient())
-vals = {}
-for col in ("#ff0000", "#0000ff"):
-    back.setStyleSheet(f"background:{col}")
-    back.show()
-    back.lower()
-    w.show()
-    w.raise_()
-    w.activateWindow()
-    w.pages[0].on_status(status())
-    QTest.qWait(1500)
-    img = app.primaryScreen().grabWindow(0).toImage()
-    k = img.width() / app.primaryScreen().geometry().width()
-    o = w.geometry().topLeft()
-    pts = [(w.width() // 2 + dx, 40) for dx in range(-60, 61, 12)]
-    c = [img.pixelColor(int((o.x() + x) * k), int((o.y() + y) * k)) for x, y in pts]
-    vals[col] = [round(sum(f(q) for q in c) / len(c)) for f in (lambda q: q.red(), lambda q: q.green(), lambda q: q.blue())]
-r, b = vals["#ff0000"], vals["#0000ff"]
-through = max(r[0] - b[0], b[2] - r[2]) / 255 * 100
-print(f"::notice::Verre={w.glass} fond rouge={r} fond bleu={b} transparence={through:.0f}% ecran={img.width()}x{img.height()}")
-logo = img.pixelColor(int((o.x() + 120) * k), int((o.y() + 40) * k))
-ok = through > 5 if w.glass else True
-os._exit(0 if ok and logo.isValid() else 1)
+
+
+def mesure() -> tuple[float, list, list]:
+    vals = []
+    for col in ("#ff0000", "#0000ff"):
+        back.setStyleSheet(f"background:{col}")
+        back.show()
+        back.lower()
+        w.show()
+        w.raise_()
+        w.activateWindow()
+        w.pages[0].on_status(status())
+        QTest.qWait(1200)
+        img = app.primaryScreen().grabWindow(0).toImage()
+        k = img.width() / app.primaryScreen().geometry().width()
+        o = w.geometry().topLeft()
+        c = [img.pixelColor(int((o.x() + w.width() // 2 + dx) * k), int((o.y() + 40) * k)) for dx in range(-60, 61, 12)]
+        vals.append([round(sum(v) / len(c)) for v in zip(*((q.red(), q.green(), q.blue()) for q in c))])
+    r, b = vals
+    return max(r[0] - b[0], b[2] - r[2]) / 255 * 100, r, b
+
+
+def accent(state: int, color: int) -> None:
+    """Autres effets Windows, pour comparaison."""
+    import ctypes
+
+    class A(ctypes.Structure):
+        _fields_ = [("s", ctypes.c_int), ("f", ctypes.c_int), ("c", ctypes.c_uint), ("a", ctypes.c_int)]
+
+    class D(ctypes.Structure):
+        _fields_ = [("a", ctypes.c_int), ("d", ctypes.c_void_p), ("n", ctypes.c_size_t)]
+    acc = A(state, 0, color, 0)
+    ctypes.windll.user32.SetWindowCompositionAttribute(
+        ctypes.c_void_p(int(w.winId())), ctypes.byref(D(19, ctypes.cast(ctypes.pointer(acc), ctypes.c_void_p), 16)))
+
+
+try:
+    t, r, b = mesure()
+    print(f"::notice::Verre={w.glass} transparence={t:.0f}% rouge={r} bleu={b}", flush=True)
+    if sys.platform == "win32":
+        for nom, etat in (("aucun effet", 0), ("flou simple", 3), ("acrylique", 4)):
+            accent(etat, 0x30080A0C)
+            v, r, b = mesure()
+            print(f"::notice::{nom} : transparence={v:.0f}% rouge={r} bleu={b}", flush=True)
+except Exception as e:
+    print(f"::error::{type(e).__name__} {e}", flush=True)
+    os._exit(2)
+os._exit(0 if t > 5 or not w.glass else 1)

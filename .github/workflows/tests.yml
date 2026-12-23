@@ -43,7 +43,12 @@ jobs:
       - name: Transparence de la fenetre
         continue-on-error: true
         shell: powershell
-        run: .venv/Scripts/python.exe tests/visuel_windows.py
+        run: |
+          $r = .venv/Scripts/python.exe tests/visuel_windows.py 2>&1 | ForEach-Object { "$_" }
+          $c = $LASTEXITCODE
+          $r | Where-Object { $_ -like '::*' }
+          if (-not ($r -like '::*')) { "::error::" + (($r | Select-Object -Last 4) -join ' / ') }
+          exit $c
       - name: Installateur EXE
         shell: powershell
         run: |
