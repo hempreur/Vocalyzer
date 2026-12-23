@@ -1,4 +1,4 @@
-"""Couleurs, icônes et feuille de style du thème noir et or, sur verre dépoli."""
+"""Couleurs, icônes et feuille de style du thème noir, sur verre dépoli : vert = activé, rouge = désactivé."""
 from __future__ import annotations
 
 from functools import lru_cache
@@ -8,9 +8,10 @@ from PySide6.QtCore import QByteArray, QRectF, Qt
 from PySide6.QtGui import QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
-GOLD, LIGHT, AMBER, CREAM = "#D9A93A", "#FFD976", "#A8741A", "#FFF0C2"
-OK, WARN, BAD, DIM, TEXT = "#5BE38A", "#FF9142", "#FF6262", "#CFC4A6", "#FFFBF0"
-INK = "#1B1303"        # texte posé sur l'or
+ON, ON_HI, ON_LO = "#22C55E", "#7BF5A5", "#12813B"          # activé
+OFF, OFF_HI, OFF_LO = "#EF4444", "#FF9B9B", "#8E1D1D"      # désactivé
+VIOLET, BLUE = "#A855F7", "#38A3FF"
+OK, WARN, BAD, DIM, TEXT = "#34D86F", "#FF9A3D", "#FF5757", "#B4B7BE", "#FFFFFF"
 IMAGES = Path(__file__).parent / "images"
 
 _P = {   # tracés 24×24, trait de 1,7
@@ -54,64 +55,65 @@ def pixmap(name: str, color: str = TEXT, size: int = 22, dpr: float = 2.0, width
 
 def icon(name: str, color: str = TEXT, size: int = 22) -> QIcon:
     ic = QIcon(pixmap(name, color, size))
-    ic.addPixmap(pixmap(name, INK, size), QIcon.Selected)       # menu actif : encre sur or
+    ic.addPixmap(pixmap(name, color, size), QIcon.Selected)     # sans la teinte grise automatique
     return ic
 
 
 _UI = Path(__file__).parent.as_posix()
-_PRIM = "qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #F6D069,stop:1 #B47F1E)"
+_PRIM = "qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #27C565,stop:1 #12803A)"
+_STOP = "qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #EA4A4A,stop:1 #9C2020)"
 QSS = f"""
 * {{ font-family: 'Segoe UI Variable Text','Segoe UI','Noto Sans','DejaVu Sans'; font-size: 13px; color: {TEXT}; }}
-QDialog, QMessageBox {{ background: #14110B; }}
+QDialog, QMessageBox {{ background: #0E0F11; }}
 #page, QScrollArea, QScrollArea > QWidget > QWidget, QStackedWidget {{ background: transparent; border: none; }}
 #title {{ font-size: 24px; font-weight: 700; }}
 #dim {{ color: {DIM}; }}
 #value {{ font-size: 20px; font-weight: 700; }}
-#card {{ background: rgba(30,25,14,125); border: 1px solid rgba(217,175,80,105); border-radius: 13px; }}
+#card {{ background: rgba(8,9,11,140); border: 1px solid rgba(255,255,255,38); border-radius: 13px; }}
 #cardtitle {{ font-size: 15px; font-weight: 700; }}
-#sep {{ background: rgba(217,175,80,70); border: none; }}
+#sep {{ background: rgba(255,255,255,30); border: none; }}
 #nav {{ background: transparent; border: none; outline: 0; }}
 #nav::item {{ padding: 0 12px; margin: 2px 0; border-radius: 9px; border: 1px solid transparent; font-size: 14px; }}
-#nav::item:hover:!selected {{ background: rgba(230,185,80,38); }}
-#nav::item:selected {{ color: {INK}; font-weight: 600; background: {_PRIM}; border: 1px solid #FFE7A3; }}
+#nav::item:hover:!selected {{ background: rgba(255,255,255,22); }}
+#nav::item:selected {{ color: white; font-weight: 600; background: {_PRIM}; border: 1px solid {ON_HI}; }}
 #winbtn {{ background: transparent; border: none; border-radius: 8px; padding: 0; min-width: 40px; min-height: 34px; }}
-#winbtn:hover {{ background: rgba(230,185,80,55); }}
+#winbtn:hover {{ background: rgba(255,255,255,34); }}
 #winclose {{ background: transparent; border: none; border-radius: 8px; padding: 0; min-width: 40px; min-height: 34px; }}
 #winclose:hover {{ background: #D7263D; }}
-QListWidget, QTableWidget, QPlainTextEdit {{ background: rgba(8,7,4,150); border: 1px solid rgba(217,175,80,75); border-radius: 10px; padding: 4px; outline: 0; gridline-color: rgba(217,175,80,40); }}
+QListWidget, QTableWidget, QPlainTextEdit {{ background: rgba(0,0,0,120); border: 1px solid rgba(255,255,255,30); border-radius: 10px; padding: 4px; outline: 0; gridline-color: rgba(255,255,255,18); }}
 QListWidget::item {{ padding: 9px 10px; border-radius: 7px; }}
-QListWidget::item:selected, QTableWidget::item:selected {{ background: rgba(200,150,45,135); color: white; }}
-QListWidget::item:hover:!selected {{ background: rgba(230,185,80,38); }}
+QListWidget::item:selected, QTableWidget::item:selected {{ background: rgba(34,197,94,120); color: white; }}
+QListWidget::item:hover:!selected {{ background: rgba(255,255,255,22); }}
 QHeaderView {{ background: transparent; }}
-QPushButton#primary:hover, QPushButton#primary:pressed {{ color: {INK}; }}
-QHeaderView::section {{ background: rgba(80,64,26,130); border: none; padding: 7px; color: {DIM}; }}
+QHeaderView::section {{ background: rgba(255,255,255,18); border: none; padding: 7px; color: {DIM}; }}
 QTableCornerButton::section {{ background: transparent; border: none; }}
-QPushButton {{ background: rgba(48,40,22,150); border: 1px solid rgba(217,175,80,120); border-radius: 9px; padding: 8px 14px; }}
-QPushButton:hover {{ background: rgba(110,84,28,170); border-color: {LIGHT}; }}
-QPushButton:pressed {{ background: rgba(70,52,16,210); }}
-QPushButton:focus, QComboBox:focus, QLineEdit:focus, QSpinBox:focus, QKeySequenceEdit:focus {{ border: 1px solid {CREAM}; }}
-QPushButton:disabled {{ color: #8A8068; background: rgba(30,26,16,110); border-color: rgba(217,175,80,40); }}
-QPushButton:checked {{ background: rgba(215,38,80,150); border-color: {BAD}; }}
-QPushButton#primary {{ background: {_PRIM}; border: 1px solid #FFE7A3; color: {INK}; font-weight: 700; }}
-QPushButton#primary:hover {{ background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #FFE08A,stop:1 #C9922A); }}
-QPushButton#primary:disabled {{ background: rgba(70,58,30,120); color: #8A8068; border-color: transparent; }}
-QPushButton#neon {{ background: rgba(60,44,12,110); border: 1px solid {LIGHT}; font-size: 14px; padding: 9px 16px; }}
-QPushButton#neon:hover {{ background: rgba(140,102,28,150); }}
-QComboBox, QLineEdit, QSpinBox, QKeySequenceEdit {{ background: rgba(10,9,5,175); border: 1px solid rgba(217,175,80,105); border-radius: 8px; padding: 7px 10px; selection-background-color: {GOLD}; }}
+QPushButton {{ background: rgba(255,255,255,20); border: 1px solid rgba(255,255,255,48); border-radius: 9px; padding: 8px 14px; }}
+QPushButton:hover {{ background: rgba(255,255,255,40); border-color: rgba(255,255,255,120); }}
+QPushButton:pressed {{ background: rgba(255,255,255,14); }}
+QPushButton:focus, QComboBox:focus, QLineEdit:focus, QSpinBox:focus, QKeySequenceEdit:focus {{ border: 1px solid #FFFFFF; }}
+QPushButton:disabled {{ color: #7C7F86; background: rgba(255,255,255,8); border-color: rgba(255,255,255,18); }}
+QPushButton:checked {{ background: {_STOP}; border-color: {OFF_HI}; }}
+QPushButton#primary {{ background: {_PRIM}; border: 1px solid {ON_HI}; color: white; font-weight: 700; }}
+QPushButton#primary:hover {{ background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #35DB78,stop:1 #179A48); }}
+QPushButton#primary:disabled {{ background: rgba(255,255,255,14); color: #7C7F86; border-color: transparent; }}
+QPushButton#primary[arret="true"] {{ background: {_STOP}; border-color: {OFF_HI}; }}
+QPushButton#neon {{ background: rgba(255,255,255,18); border: 1px solid rgba(255,255,255,90); font-size: 14px; padding: 9px 16px; }}
+QPushButton#neon:hover {{ background: rgba(255,255,255,44); }}
+QComboBox, QLineEdit, QSpinBox, QKeySequenceEdit {{ background: rgba(0,0,0,130); border: 1px solid rgba(255,255,255,38); border-radius: 8px; padding: 7px 10px; selection-background-color: {ON}; }}
 #voix {{ font-size: 18px; font-weight: 700; padding: 4px 10px; }}
 QComboBox::drop-down {{ border: none; width: 28px; }}
 QComboBox::down-arrow {{ image: url("{_UI}/fleche.svg"); width: 14px; height: 14px; }}
-QComboBox QAbstractItemView {{ background: #17140C; border: 1px solid #8A6A24; selection-background-color: #7A5814; outline: 0; font-size: 13px; }}
-QSlider::groove:horizontal {{ height: 4px; background: rgba(217,185,110,65); border-radius: 2px; }}
-QSlider::sub-page:horizontal {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 {AMBER},stop:1 {LIGHT}); border-radius: 2px; }}
+QComboBox QAbstractItemView {{ background: #121316; border: 1px solid #4A4D55; selection-background-color: #166534; outline: 0; font-size: 13px; }}
+QSlider::groove:horizontal {{ height: 4px; background: rgba(255,255,255,45); border-radius: 2px; }}
+QSlider::sub-page:horizontal {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 {ON_LO},stop:1 {ON}); border-radius: 2px; }}
 QSlider::handle:horizontal {{ background: white; width: 14px; height: 14px; margin: -5px 0; border-radius: 7px; }}
-QSlider::sub-page:horizontal:disabled {{ background: rgba(217,185,110,45); }} QSlider::handle:horizontal:disabled {{ background: #8A8068; }}
-QCheckBox::indicator {{ width: 17px; height: 17px; border-radius: 5px; border: 1px solid rgba(225,185,95,170); background: rgba(10,9,5,175); }}
-QCheckBox::indicator:checked {{ background: {GOLD}; border-color: #FFE7A3; image: url("{_UI}/coche.svg"); }}
-QProgressBar {{ background: rgba(8,7,4,150); border: 1px solid rgba(217,175,80,75); border-radius: 7px; height: 14px; text-align: center; color: white; font-size: 11px; }}
-QProgressBar::chunk {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 {GOLD},stop:1 {CREAM}); border-radius: 6px; }}
+QSlider::sub-page:horizontal:disabled {{ background: rgba(255,255,255,30); }} QSlider::handle:horizontal:disabled {{ background: #7C7F86; }}
+QCheckBox::indicator {{ width: 17px; height: 17px; border-radius: 5px; border: 1.5px solid {OFF}; background: rgba(150,25,25,70); }}
+QCheckBox::indicator:checked {{ background: {ON}; border-color: {ON_HI}; image: url("{_UI}/coche.svg"); }}
+QProgressBar {{ background: rgba(0,0,0,120); border: 1px solid rgba(255,255,255,30); border-radius: 7px; height: 14px; text-align: center; color: white; font-size: 11px; }}
+QProgressBar::chunk {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 {ON},stop:1 {ON_HI}); border-radius: 6px; }}
 QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
-QScrollBar::handle:vertical {{ background: rgba(217,175,80,120); border-radius: 3px; min-height: 30px; }}
+QScrollBar::handle:vertical {{ background: rgba(255,255,255,48); border-radius: 3px; min-height: 30px; }}
 QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{ background: none; height: 0; }}
-QToolTip {{ background: #1C170C; color: white; border: 1px solid {LIGHT}; padding: 5px; }}
+QToolTip {{ background: #16171A; color: white; border: 1px solid rgba(255,255,255,90); padding: 5px; }}
 """

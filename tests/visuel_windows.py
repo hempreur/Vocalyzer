@@ -1,78 +1,87 @@
-"""Mesure la transparence réelle de la fenêtre à l'écran (Windows, session graphique requise).
+"""Photographie la vraie fenêtre sur un vrai bureau Windows et vérifie que le fond flouté s'y voit.
 
-Place un fond rouge puis bleu derrière la fenêtre et compare les pixels affichés.
-Lancé par l'intégration continue ; ce n'est pas un test pytest.
+Lancé par l'intégration continue (session graphique requise) ; ce n'est pas un test pytest.
 """
+import base64
+import ctypes
 import os
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 os.environ["VOCALYZER_HOME"] = tempfile.mkdtemp()
 sys.path[:0] = [str(Path(__file__).resolve().parent.parent), str(Path(__file__).resolve().parent)]
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QBuffer, QIODevice, Qt
+from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QApplication
 from test_app import FakeClient, status
 
+from vocalyzer.ui import verre
 from vocalyzer.ui.app import Window
 from vocalyzer.ui.style import QSS
 
 app = QApplication([])
 app.setStyle("Fusion")
 app.setStyleSheet(QSS)
-back = QWidget(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
-back.setGeometry(app.primaryScreen().geometry())
-w = Window(FakeClient())
-w.setWindowFlag(Qt.WindowStaysOnTopHint)
-
-
-def mesure() -> tuple[float, list, list]:
-    vals = []
-    for col in ("#ff0000", "#0000ff"):
-        back.setStyleSheet(f"background:{col}")
-        back.show()
-        back.raise_()
-        w.show()
-        w.raise_()
-        w.activateWindow()
-        w.pages[0].on_status(status())
-        QTest.qWait(1200)
-        img = app.primaryScreen().grabWindow(0).toImage()
-        k = img.width() / app.primaryScreen().geometry().width()
-        o = w.geometry().topLeft()
-        c = [img.pixelColor(int((o.x() + w.width() // 2 + dx) * k), int((o.y() + 40) * k)) for dx in range(-60, 61, 12)]
-        vals.append([round(sum(v) / len(c)) for v in zip(*((q.red(), q.green(), q.blue()) for q in c))])
-    r, b = vals
-    return max(r[0] - b[0], b[2] - r[2]) / 255 * 100, r, b
-
-
-def accent(state: int, color: int) -> None:
-    """Autres effets Windows, pour comparaison."""
-    import ctypes
-
-    class A(ctypes.Structure):
-        _fields_ = [("s", ctypes.c_int), ("f", ctypes.c_int), ("c", ctypes.c_uint), ("a", ctypes.c_int)]
-
-    class D(ctypes.Structure):
-        _fields_ = [("a", ctypes.c_int), ("d", ctypes.c_void_p), ("n", ctypes.c_size_t)]
-    acc = A(state, 0, color, 0)
-    ctypes.WinDLL("user32").SetWindowCompositionAttribute(
-        ctypes.c_void_p(int(w.winId())), ctypes.byref(D(19, ctypes.cast(ctypes.pointer(acc), ctypes.c_void_p), 16)))
-
-
 try:
-    t, r, b = mesure()
-    print(f"::notice::Verre={w.glass} transparence={t:.0f}% rouge={r} bleu={b}", flush=True)
-    if sys.platform == "win32":
-        for nom, etat in (("aucun effet", 0), ("teinte transparente", 2), ("flou simple", 3), ("acrylique", 4)):
-            accent(etat, 0x30080A0C)
-            v, r, b = mesure()
-            t = max(t, v)
-            print(f"::notice::{nom} : transparence={v:.0f}% rouge={r} bleu={b}", flush=True)
+    # fond d'écran : bleu à gauche, orange à droite, grands disques clairs
+    fond = QImage(1920, 1080, QImage.Format_RGB32)
+    p = QPainter(fond)
+    g = QLinearGradient(0, 0, 1920, 0)
+    g.setColorAt(0, QColor("#0a4bff"))
+    g.setColorAt(1, QColor("#ff7a00"))
+    p.fillRect(fond.rect(), g)
+    p.setBrush(QColor("#f4f8ff"))
+    p.setPen(Qt.NoPen)
+    for x in range(200, 1900, 420):
+        p.drawEllipse(x, 380, 260, 260)
+    p.end()
+    f = str(Path(os.environ["VOCALYZER_HOME"]) / "fond.bmp")
+    fond.save(f)
+    ctypes.windll.user32.SystemParametersInfoW(20, 0, f, 3)
+    QTest.qWait(2500)
+    t = time.perf_counter()
+    direct = verre._capture()
+    ms = (time.perf_counter() - t) * 1000
+    info = "aucune" if direct is None else f"{direct[0].shape} contraste {direct[0].std():.0f}"
+    w = Window(FakeClient())
+    w.setWindowFlag(Qt.WindowStaysOnTopHint)
+    w.resize(min(1180, w.screen().availableGeometry().width() - 40), min(700, w.screen().availableGeometry().height() - 40))
+    w.show()
+    w.activateWindow()
+    end = time.time() + 15
+    while not w.desk and time.time() < end:
+        w.refresh_desk()
+        QTest.qWait(200)
+    st = status()
+    w.pages[0].on_status(st)
+    w._pill(st)
+    QTest.qWait(500)
+    ecran = app.primaryScreen().grabWindow(0).toImage()
+    k = ecran.width() / app.primaryScreen().geometry().width()
+    o = w.geometry()
+
+    def zone(fx):       # bande vide de la barre de titre
+        c = [ecran.pixelColor(int((o.x() + o.width() * fx + d) * k), int((o.y() + 14) * k)) for d in range(0, 40, 4)]
+        return [round(sum(v) / len(c)) for v in zip(*((q.red(), q.green(), q.blue()) for q in c))]
+    a, b = zone(0.3), zone(0.72)
+    print(f"::notice::Windows {sys.getwindowsversion().build} capture={info} en {ms:.0f} ms ; bureau actif={bool(w.desk)} ; "
+          f"gauche={a} droite={b}", flush=True)
+    for wd, q in ((760, 60), (640, 50), (520, 45), (420, 40)):
+        buf = QBuffer()
+        buf.open(QIODevice.WriteOnly)
+        ecran.scaledToWidth(wd, Qt.SmoothTransformation).save(buf, "JPG", q)
+        s = base64.b64encode(bytes(buf.data())).decode()
+        if len(s) < 27_000:
+            break
+    for i in range(0, len(s), 3900):          # une annotation ne dépasse pas 4 Ko
+        print(f"::notice title=PHOTO {i // 3900}::{s[i: i + 3900]}", flush=True)
+    ok = w.desk and a[2] - a[0] > b[2] - b[0] + 15          # plus bleu à gauche qu'à droite
 except Exception as e:
-    print(f"::error::{type(e).__name__} {e}", flush=True)
+    import traceback
+    print("::error::" + traceback.format_exc()[-1500:].replace("\n", "%0A"), flush=True)
     os._exit(2)
-# le flou devient une teinte pleine sans carte graphique : on exige que la fenêtre sache être transparente
-os._exit(0 if t > 5 or not w.glass else 1)
+os._exit(0 if ok else 1)

@@ -17,6 +17,6 @@
 | uv (Astral) | Installation | MIT ou Apache 2.0 |
 | VB-CABLE (non fourni, installé par l'utilisateur) | Micro virtuel | Donationware propriétaire de VB-Audio |
 
-Le logo NVS AI (et sa déclinaison dorée) appartient à l'auteur du projet.
+Le logo NVS AI appartient à l'auteur du projet.
 
 Les bibliothèques LGPL sont installées séparément par pip, non modifiées et remplaçables.

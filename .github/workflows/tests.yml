@@ -40,18 +40,6 @@ jobs:
           if (Select-String -Path "$env:LOCALAPPDATA/NeuralVoiceStudio/journaux/interface.log" -Pattern 'CRITICAL','Traceback' -Quiet) { throw 'Erreur dans le journal' }
           if (-not (Test-Path "$env:LOCALAPPDATA/NeuralVoiceStudio/raccourcis.txt")) { throw 'Mise a jour des raccourcis non faite' }
           Get-Process pythonw | Stop-Process -Force
-      - name: Transparence de la fenetre
-        continue-on-error: true
-        shell: powershell
-        run: |
-          $k = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
-          New-Item $k -Force | Out-Null
-          Set-ItemProperty $k EnableTransparency 1 -Type DWord
-          $r = .venv/Scripts/python.exe tests/visuel_windows.py 2>&1 | ForEach-Object { "$_" }
-          $c = $LASTEXITCODE
-          $r | Where-Object { $_ -like '::*' }
-          if (-not ($r -like '::*')) { "::error::" + (($r | Select-Object -Last 4) -join ' / ') }
-          exit $c
       - name: Installateur EXE
         shell: powershell
         run: |
@@ -66,3 +54,24 @@ jobs:
         run: |
           ./scripts/desinstaller.ps1 -Auto
           if (Test-Path .venv) { exit 1 }
+  verre-windows-11:
+    runs-on: windows-11-arm
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          architecture: x64
+      - name: Photo de la fenetre sur un vrai bureau
+        shell: powershell
+        run: |
+          pip install -q "numpy<2.3" "scipy<1.17" PySide6-Essentials==6.8.3 psutil nvidia-ml-py pytest safetensors soundfile
+          foreach ($n in 'WWAHost','CloudExperienceHostBroker','UserOOBEBroker','StartMenuExperienceHost','SearchHost') { Stop-Process -Name $n -Force -ErrorAction SilentlyContinue }
+          $r = python tests/visuel_windows.py 2>&1 | ForEach-Object { "$_" }
+          $c = $LASTEXITCODE
+          $r | Where-Object { $_ -like '::*' }
+          if (-not ($r -like '::*')) { "::error::" + (($r | Select-Object -Last 6) -join ' / ') }
+          exit $c

@@ -173,3 +173,18 @@ def test_images_presentes():
     from vocalyzer.ui.style import _P, IMAGES, pixmap
     assert all((IMAGES / n).stat().st_size > 1000 for n in ("logo.png", "icone.ico", "icone.png"))
     assert _P and pixmap
+
+
+def test_verre_floute_et_suit_la_fenetre(win):
+    """Un bureau moitié bleu, moitié rouge doit se deviner sous la fenêtre, adouci et assombri."""
+    from vocalyzer.ui.verre import flouter
+    im = np.zeros((1080, 1920, 3), np.uint8)
+    im[:, :960, 2] = im[:, 960:, 0] = 255
+    f = flouter(im)
+    assert f.shape == (135, 240, 3) and np.abs(np.diff(f[60].astype(int), axis=0)).max() < 90
+    win.resize(1200, 700)
+    win.move(300, 100)
+    win.set_desk(f, (0, 0))
+    g = win.grab().toImage()
+    a, b = g.pixelColor(360, 20), g.pixelColor(900, 20)
+    assert a.blue() > a.red() + 40 and b.red() > b.blue() + 40 and max(a.blue(), b.red()) < 170

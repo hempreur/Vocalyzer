@@ -1,3 +1,3 @@
 """Neural Voice Studio AI : conversion vocale locale en temps réel."""
 APP_NAME = "Neural Voice Studio AI"
-__version__ = "0.3.0"
+__version__ = "0.4.0"

@@ -10,7 +10,7 @@ from PySide6.QtGui import (QColor, QConicalGradient, QFont, QLinearGradient, QPa
 from PySide6.QtWidgets import (QAbstractButton, QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
                                QScrollArea, QSizePolicy, QSlider, QVBoxLayout, QWidget)
 
-from .style import BAD, CREAM, DIM, GOLD, INK, LIGHT, TEXT, WARN, pixmap
+from .style import BAD, DIM, OFF, OFF_HI, OFF_LO, ON, ON_HI, ON_LO, TEXT, pixmap
 
 def label(text="", name="", wrap=False) -> QLabel:
     w = QLabel(text)
@@ -130,18 +130,18 @@ class Meter(QWidget):
         lit = (self.db + 60) / 60 * self.N
         for i in range(self.N):
             r = QRectF(i * w + 0.5, 0.5, w - 2, self.height() - 1)
-            p.setPen(QPen(QColor(217, 175, 80, 110), 1))
-            p.setBrush(QColor(8, 7, 4, 150))
+            p.setPen(QPen(QColor(255, 255, 255, 46), 1))
+            p.setBrush(QColor(0, 0, 0, 120))
             p.drawRect(r)
             part = min(1.0, lit - i)
             if part > 0:
-                c = BAD if i == self.N - 1 else WARN if i == self.N - 2 else LIGHT if i > 5 else GOLD
+                c = BAD if i == self.N - 1 else "#FFC83D" if i == self.N - 2 else ON
                 p.fillRect(QRectF(r.x() + 1, r.y() + 1, (r.width() - 1) * part, r.height() - 1), QColor(c))
 
 
 class Waveform(QWidget):
     """Crêtes mesurées par trame de 10 ms, sur 4 secondes."""
-    def __init__(self, color=GOLD, h=84):
+    def __init__(self, color=ON, h=84):
         super().__init__()
         self.setMinimumHeight(h)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
@@ -157,7 +157,7 @@ class Waveform(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         w, h = self.width(), self.height()
-        p.setPen(QPen(QColor(217, 175, 80, 70), 1))
+        p.setPen(QPen(QColor(255, 255, 255, 40), 1))
         p.drawLine(0, h // 2, w, h // 2)
         path = QPainterPath()
         n = len(self.d)
@@ -349,25 +349,26 @@ class Orb(QAbstractButton):
         p = QPainter(pm)
         p.setRenderHint(QPainter.Antialiasing)
         c, r = QPointF(n / 2, n / 2), 82.0
+        base, hi, lo = (ON, ON_HI, ON_LO) if on else (OFF, OFF_HI, OFF_LO)      # vert : actif, rouge : arrêté
         sw = QConicalGradient(c, 45)
-        for t, col in ((0, "#FFE9A8"), (0.25, "#FFF6DA"), (0.42, "#F2C14E"), (0.6, "#A8741A"), (0.8, "#E0AE3E"), (1, "#FFE9A8")):
-            sw.setColorAt(t, QColor(col) if on or hover else QColor(col).darker(165))
+        for t, col in ((0, hi), (0.3, "#FFFFFF"), (0.45, hi), (0.65, lo), (0.85, base), (1, hi)):
+            sw.setColorAt(t, QColor(col).lighter(112) if hover else QColor(col))
         p.setBrush(Qt.NoBrush)
         for w, o in ((38, 0.05), (28, 0.08), (20, 0.12), (13, 0.2)):       # halo
-            p.setOpacity(o * (1.0 if on else 0.5))
+            p.setOpacity(o * (1.15 if on else 0.8))
             p.setPen(QPen(sw, w))
             p.drawEllipse(c, r, r)
         p.setOpacity(1)
         g = QRadialGradient(c, r)
-        g.setColorAt(0, QColor(74, 52, 12) if on else QColor(34, 28, 16))
-        g.setColorAt(1, QColor(8, 7, 4))
+        g.setColorAt(0, QColor(14, 74, 36) if on else QColor(84, 18, 18))
+        g.setColorAt(1, QColor(5, 6, 7))
         p.setBrush(g)
         p.setPen(QPen(sw, 6))
         p.drawEllipse(c, r, r)
         p.setPen(QPen(QColor(255, 255, 255, 170 if on else 60), 1.4))
         p.setBrush(Qt.NoBrush)
         p.drawEllipse(c, r + 1, r + 1)
-        ic = pixmap("micro", "#FFE9AE" if on or hover else "#A8946A", 92, k, 1.35)
+        ic = pixmap("micro", "#E9FFF1" if on else "#FFE6E6", 92, k, 1.35)
         p.drawPixmap(QPointF(n / 2 - 46, n / 2 - 46), ic)
         p.end()
         self._ring[key] = pm
@@ -403,8 +404,9 @@ class Orb(QAbstractButton):
         p.setRenderHint(QPainter.Antialiasing)
         c = self.width() / 2
         span = min(c - 10, 360)
-        self._wave(p, c - span, c - 90, self.a, "#A8741A", "#FFDF86")
-        self._wave(p, c + span, c + 90, self.b, "#B9B2A2", "#FFF9E8")
+        cols = (ON_LO, ON_HI) if self.on else (OFF_LO, OFF)
+        self._wave(p, c - span, c - 90, self.a, *cols)
+        self._wave(p, c + span, c + 90, self.b, *cols)
         p.drawPixmap(QPointF(c - 103, self.height() / 2 - 103), self._disc(self.on, self.underMouse() or self.hasFocus()))
 
     def enterEvent(self, e):
@@ -428,13 +430,13 @@ class Toggle(QAbstractButton):
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
         g = QLinearGradient(0, 0, r.width(), 0)
         on = self.isChecked()
-        g.setColorAt(0, QColor("#B47F1E" if on else "#2A241A"))
-        g.setColorAt(1, QColor("#FFD976" if on else "#3A3326"))
-        p.setPen(QPen(QColor(CREAM) if self.hasFocus() else QColor("#FFE7A3" if on else "#7A6A44"), 1.2))
+        g.setColorAt(0, QColor(ON_LO if on else OFF_LO))
+        g.setColorAt(1, QColor(ON if on else OFF))
+        p.setPen(QPen(QColor("white") if self.hasFocus() else QColor(ON_HI if on else OFF_HI), 1.2))
         p.setBrush(g)
         p.drawRoundedRect(r, r.height() / 2, r.height() / 2)
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor("#14100A" if on else "#A89B7C"))
+        p.setBrush(QColor("white"))
         d = r.height() - 7
         p.drawEllipse(QRectF(r.right() - d - 4 if on else r.x() + 4, r.y() + 3.5, d, d))
 
@@ -442,7 +444,7 @@ class Toggle(QAbstractButton):
 class Gauge(QWidget):
     """Jauge en arc ; vide si la mesure n'est pas disponible."""
 
-    def __init__(self, name, color=GOLD):
+    def __init__(self, name, color=ON):
         super().__init__()
         self.name, self.color, self.frac, self.txt = name, color, None, "–"
         self.setMinimumSize(74, 98)
@@ -461,7 +463,7 @@ class Gauge(QWidget):
         p.setRenderHint(QPainter.Antialiasing)
         d = min(self.width(), self.height()) - 10
         r = QRectF((self.width() - d) / 2, 5, d, d)
-        p.setPen(QPen(QColor(200, 180, 130, 55), 7, Qt.SolidLine, Qt.FlatCap))
+        p.setPen(QPen(QColor(255, 255, 255, 34), 7, Qt.SolidLine, Qt.FlatCap))
         p.drawArc(r, 225 * 16, -270 * 16)
         if self.frac is not None:
             p.setPen(QPen(QColor(self.color), 7, Qt.SolidLine, Qt.FlatCap))
@@ -494,17 +496,17 @@ class Avatar(QWidget):
         p.setRenderHint(QPainter.Antialiasing)
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
         g = QLinearGradient(r.topLeft(), r.bottomRight())
-        g.setColorAt(0, QColor("#FFD976" if self.name else "#3A3326"))
-        g.setColorAt(1, QColor("#A8741A" if self.name else "#1E1A12"))
+        g.setColorAt(0, QColor("#3A3D44" if self.name else "#24262A"))
+        g.setColorAt(1, QColor("#121316"))
         p.setBrush(g)
-        p.setPen(QPen(QColor("#FFE7A3" if self.name else "#7A6A44"), 1.4))
+        p.setPen(QPen(QColor("#8A8E97" if self.name else "#55585F"), 1.4))
         p.drawRoundedRect(r, 12, 12)
         if self.name:
             f = QFont(self.font())
             f.setPixelSize(40)
             f.setBold(True)
             p.setFont(f)
-            p.setPen(QColor(INK))
+            p.setPen(QColor("white"))
             p.drawText(r, Qt.AlignCenter, self.name[0].upper())
         else:
             p.drawPixmap(QPointF(22, 22), pixmap("micro", DIM, 40, self.devicePixelRatioF()))
@@ -535,12 +537,12 @@ class ModeCard(QAbstractButton):
         on = self.isChecked()
         if on:
             g = QLinearGradient(0, 0, 0, r.height())
-            g.setColorAt(0, QColor("#F6D069"))
-            g.setColorAt(1, QColor("#B47F1E"))
+            g.setColorAt(0, QColor("#27C565"))
+            g.setColorAt(1, QColor("#0F6F33"))
             p.setBrush(g)
         else:
-            p.setBrush(QColor(70, 56, 24, 170) if self.underMouse() else QColor(30, 25, 14, 125))
-        p.setPen(QPen(QColor(CREAM) if self.hasFocus() else QColor("#FFE7A3") if on else QColor(217, 175, 80, 105), 1.3))
+            p.setBrush(QColor(90, 24, 24, 130) if self.underMouse() else QColor(40, 10, 11, 120))
+        p.setPen(QPen(QColor("white") if self.hasFocus() else QColor(ON_HI) if on else QColor(239, 68, 68, 130), 1.3))
         p.drawRoundedRect(r, 11, 11)
         f = QFont(self.font())
         f.setPixelSize(15 if self.width() > 148 else 12)
@@ -550,14 +552,14 @@ class ModeCard(QAbstractButton):
             f.setPixelSize(f.pixelSize() - 1)
             w = QFontMetrics(f).horizontalAdvance(self.name)
         x = (self.width() - w - 30) / 2
-        p.drawPixmap(QPointF(x, 14), pixmap(self.ic, INK if on else LIGHT, 22, self.devicePixelRatioF()))
+        p.drawPixmap(QPointF(x, 14), pixmap(self.ic, TEXT if on else OFF_HI, 22, self.devicePixelRatioF()))
         p.setFont(f)
-        p.setPen(QColor(INK if on else TEXT))
+        p.setPen(QColor(TEXT))
         p.drawText(QRectF(x + 30, 12, w + 8, 26), Qt.AlignVCenter, self.name)
         f.setPixelSize(12)
         f.setBold(False)
         p.setFont(f)
-        p.setPen(QColor(INK if on else DIM))
+        p.setPen(QColor("#E4FFED" if on else DIM))
         p.drawText(QRectF(0, 42, self.width(), 20), Qt.AlignCenter, self.sub)
 
     def enterEvent(self, e):

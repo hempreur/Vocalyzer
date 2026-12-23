@@ -7,7 +7,7 @@ import threading
 import time
 
 from PySide6.QtCore import QEasingCurve, QObject, QPointF, QPropertyAnimation, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
+from PySide6.QtGui import QColor, QIcon, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QGraphicsOpacityEffect, QHBoxLayout, QLabel,
                                QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton, QStackedWidget,
                                QVBoxLayout, QWidget)
@@ -17,7 +17,8 @@ from ..engine.host import Client
 from ..store import Store
 from . import pages
 from .hotkeys import Hotkeys
-from .style import BAD, DIM, IMAGES, OK, QSS, WARN, icon
+from .style import BAD, IMAGES, OFF, OK, QSS, WARN, icon
+from .verre import REDUCTION, bureau, flouter
 from .widgets import Pill, label, row
 
 log = logging.getLogger("interface")
@@ -31,31 +32,10 @@ class Bridge(QObject):
         self.run.connect(lambda f: f(), Qt.QueuedConnection)
 
 
-def acrylic(hwnd: int) -> bool:
-    """Flou acrylique de Windows derrière la fenêtre, et coins arrondis de Windows 11."""
-    import ctypes
-    from ctypes import wintypes
-
-    class Accent(ctypes.Structure):
-        _fields_ = [("state", ctypes.c_int), ("flags", ctypes.c_int), ("color", ctypes.c_uint), ("anim", ctypes.c_int)]
-
-    class Data(ctypes.Structure):
-        _fields_ = [("attr", ctypes.c_int), ("data", ctypes.c_void_p), ("size", ctypes.c_size_t)]
-    try:
-        corner = ctypes.c_int(2)
-        ctypes.windll.dwmapi.DwmSetWindowAttribute(wintypes.HWND(hwnd), 33, ctypes.byref(corner), 4)
-        fn = ctypes.windll.user32.SetWindowCompositionAttribute
-        fn.argtypes, fn.restype = (wintypes.HWND, ctypes.POINTER(Data)), wintypes.BOOL
-        acc = Accent(4, 0, 0x30080A0C, 0)          # flou acrylique, légère teinte noire (AABBGGRR)
-        return bool(fn(hwnd, ctypes.byref(Data(19, ctypes.cast(ctypes.pointer(acc), ctypes.c_void_p), ctypes.sizeof(acc)))))
-    except (AttributeError, OSError):
-        return False
-
-
 class Shell(QWidget):
-    """Fond « verre » de la fenêtre, peint une seule fois par taille, et bords de redimensionnement."""
+    """Fond de la fenêtre (bureau flouté sous un voile noir) et bords de redimensionnement."""
     EDGE = 6
-    OPACITY = 200        # sur 255 ; réglage unique de la transparence
+    VOILE = 134          # sur 255 ; réglage unique : plus bas = bureau plus visible
 
     def __init__(self, win):
         super().__init__()
@@ -74,53 +54,49 @@ class Shell(QWidget):
         clip = QPainterPath()
         clip.addRoundedRect(QRectF(0, 0, w, h), rad, rad)
         p.setClipPath(clip)
-        # sur verre dépoli le fond laisse passer le bureau flouté ; sinon il reste opaque
-        a = self.OPACITY if self.win.glass else 255
-        g = QLinearGradient(0, 0, w, h)
-        for t, c in ((0, (22, 18, 10)), (0.4, (9, 8, 6)), (0.75, (14, 12, 8)), (1, (34, 26, 10))):
-            g.setColorAt(t, QColor(*c, a))
+        a = self.VOILE if self.win.desk else 255
+        g = QLinearGradient(0, 0, 0, h)
+        g.setColorAt(0, QColor(10, 11, 13, min(255, a + 14)))
+        g.setColorAt(1, QColor(3, 4, 5, a))
         p.fillRect(0, 0, w, h, g)
-        for x, y, r, c in ((0.97, 0.0, 0.45, (230, 170, 50, 42)), (0.08, 0.98, 0.3, (220, 160, 40, 38)),
-                           (0.46, 0.3, 0.26, (240, 190, 80, 26))):
-            q = QRadialGradient(QPointF(w * x, h * y), max(w, h) * r)
-            q.setColorAt(0, QColor(*c))
-            q.setColorAt(1, QColor(c[0], c[1], c[2], 0))
-            p.fillRect(0, 0, w, h, q)
-        for i in range(5):              # rubans discrets
-            path = QPainterPath(QPointF(w * (0.42 + i * 0.05), 0))
-            path.cubicTo(w * (0.62 + i * 0.06), h * 0.22, w * (0.52 + i * 0.05), h * 0.55, w * (0.9 + i * 0.05), h)
-            p.setPen(QPen(QColor(230, 180, 70, 13 - i * 2), 46 - i * 6))
-            p.drawPath(path)
+        p.fillRect(0, 70, 246, h - 70, QColor(0, 0, 0, 46))        # menu un peu plus sombre
         for i in range(9):              # onde décorative au bas du menu
             y = h - 120
             path = QPainterPath(QPointF(8, y + 22 - i * 1.5))
             path.cubicTo(80, y - 30 + i * 7, 120, y + 62 - i * 5, 236, y - 34 + i * 4)
             lg = QLinearGradient(8, 0, 236, 0)
-            lg.setColorAt(0, QColor(200, 140, 30, 0))
-            lg.setColorAt(0.5, QColor(255, 220, 130, 160 if i == 4 else 60))
-            lg.setColorAt(1, QColor(200, 140, 30, 20))
+            lg.setColorAt(0, QColor(255, 255, 255, 0))
+            lg.setColorAt(0.5, QColor(255, 255, 255, 110 if i == 4 else 36))
+            lg.setColorAt(1, QColor(255, 255, 255, 10))
             p.setPen(QPen(lg, 2.2 if i == 4 else 1))
             p.drawPath(path)
         lg = QLinearGradient(0, 0, w, 0)
-        for t, al in ((0, 50), (0.5, 240), (1, 50)):
-            lg.setColorAt(t, QColor(240, 195, 95, al))
+        for t, al in ((0, 24), (0.5, 110), (1, 24)):
+            lg.setColorAt(t, QColor(255, 255, 255, al))
         p.setPen(QPen(lg, 1.6))
         p.drawLine(QPointF(0, 70), QPointF(w, 70))
-        p.setPen(QPen(QColor(217, 175, 80, 60), 1))
+        p.setPen(QPen(QColor(255, 255, 255, 30), 1))
         p.drawLine(QPointF(246, 70), QPointF(246, h))
         p.setClipping(False)
-        p.setPen(QPen(QColor(225, 185, 95, 170), 1.4))
+        p.setPen(QPen(QColor(255, 255, 255, 70), 1.4))
         p.setBrush(Qt.NoBrush)
         p.drawRoundedRect(QRectF(0.7, 0.7, w - 1.4, h - 1.4), rad, rad)
         p.end()
         return pm
 
     def paintEvent(self, e):
-        key = (self.size(), self.devicePixelRatioF(), self.win.full, self.win.glass)
+        key = (self.size(), self.devicePixelRatioF(), self.win.full, self.win.desk is not None)
         if self.cache is None or self.cache[0] != key:
             self.cache = (key, self._background())
         p = QPainter(self)
         p.setClipRect(e.rect())
+        if self.win.desk:
+            # l'image du bureau reste fixe à l'écran : elle défile sous la fenêtre qu'on déplace
+            pm, (ox, oy) = self.win.desk
+            x, y, w, h = self.win.physical_rect()
+            k = REDUCTION
+            p.setRenderHint(QPainter.SmoothPixmapTransform)
+            p.drawPixmap(QRectF(self.rect()), pm, QRectF((x - ox) / k, (y - oy) / k, w / k, h / k))
         p.drawPixmap(0, 0, self.cache[1])
 
     def _edges(self, pos):
@@ -201,8 +177,8 @@ class Window(QMainWindow):
         self.setWindowTitle(APP_NAME)
         self.setWindowIcon(QIcon(str(IMAGES / "icone.ico")))
         self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint | Qt.WindowSystemMenuHint | Qt.WindowMinMaxButtonsHint)
-        self.setAttribute(Qt.WA_TranslucentBackground)
-        self.full, self.normal, self.glass = False, None, False
+        self.full, self.normal = False, None
+        self.desk, self.desk_sum, self.desk_busy = None, 0, False       # bureau flouté (image, origine)
         area = self.screen().availableGeometry()
         self.setMinimumSize(min(1180, area.width()), min(620, area.height()))
         self.resize(min(1440, int(area.width() * 0.95)), min(830, int(area.height() * 0.95)))
@@ -227,6 +203,8 @@ class Window(QMainWindow):
         self.poll_timer.start()
         self.use_timer = QTimer(self, interval=1000, timeout=self.usage)
         self.use_timer.start()
+        self.desk_timer = QTimer(self, interval=4000, timeout=self.refresh_desk)
+        self.desk_timer.start()
         self._push()
         self.load_devices()
         self.reload()
@@ -285,8 +263,58 @@ class Window(QMainWindow):
     def showEvent(self, e):
         super().showEvent(e)
         if sys.platform == "win32":
-            self.glass = acrylic(int(self.winId()))
-            log.info("Verre dépoli : %s", "actif" if self.glass else "indisponible, fond opaque")
+            import ctypes
+            v = ctypes.c_int(2)          # coins arrondis de Windows 11 ; sans effet avant
+            try:
+                ctypes.windll.dwmapi.DwmSetWindowAttribute(int(self.winId()), 33, ctypes.byref(v), 4)
+            except OSError:
+                pass
+        self.refresh_desk()
+
+    # -- verre dépoli ---------------------------------------------------------
+    def refresh_desk(self):
+        """Reprend l'image du bureau (fond d'écran animé, diaporama…) hors du fil graphique."""
+        if self.desk_busy or self.isMinimized() or not self.isVisible():
+            return
+        if self.desk and not self.isActiveWindow():      # rien à faire pendant un jeu
+            return
+        self.desk_busy = True
+
+        def work():
+            r = bureau()
+            return (flouter(r[0]), r[1]) if r else None
+
+        def done(r):
+            self.desk_busy = False
+            if r:
+                self.set_desk(*r)
+        self.background(work, done, lambda e: setattr(self, "desk_busy", False))
+
+    def set_desk(self, img, origin):
+        total = hash((img.tobytes(), origin))
+        if total == self.desk_sum:
+            return
+        if self.desk is None:
+            log.info("Bureau flouté actif : %s, contraste %.0f", img.shape, img.std())
+        self.desk_sum = total
+        h, w = img.shape[:2]
+        self.desk = (QPixmap.fromImage(QImage(img.tobytes(), w, h, 3 * w, QImage.Format_RGB888)), origin)
+        self.centralWidget().update()
+
+    def physical_rect(self):
+        """Position réelle en pixels d'écran, juste quel que soit le facteur d'échelle."""
+        if sys.platform == "win32":
+            import ctypes
+            from ctypes import wintypes
+            r = wintypes.RECT()
+            ctypes.windll.user32.GetWindowRect(wintypes.HWND(int(self.winId())), ctypes.byref(r))
+            return r.left, r.top, r.right - r.left, r.bottom - r.top
+        g, k = self.geometry(), self.devicePixelRatioF()
+        return g.x() * k, g.y() * k, g.width() * k, g.height() * k
+
+    def moveEvent(self, e):
+        super().moveEvent(e)
+        if self.desk:
             self.centralWidget().update()
 
     def show_page(self, i):
@@ -462,7 +490,7 @@ class Window(QMainWindow):
 
     def _pill(self, st):
         if not st["running"]:
-            t = "ARRÊTÉ", "Conversion inactive", DIM
+            t = "ARRÊTÉ", "Conversion inactive", OFF
         elif "perdu" in st["state"]:
             t = "ERREUR", st["state"].capitalize(), BAD
         elif st["muted"]:
@@ -550,6 +578,7 @@ class Window(QMainWindow):
             create.proc.waitForFinished(3000)
         self.poll_timer.stop()
         self.use_timer.stop()
+        self.desk_timer.stop()
         self.store.save(self.s)
         self.hot.stop()
         self.client.close()
