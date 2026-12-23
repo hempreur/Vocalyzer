@@ -69,8 +69,10 @@ try:
         for nom, etat in (("aucun effet", 0), ("teinte transparente", 2), ("flou simple", 3), ("acrylique", 4)):
             accent(etat, 0x30080A0C)
             v, r, b = mesure()
+            t = max(t, v)
             print(f"::notice::{nom} : transparence={v:.0f}% rouge={r} bleu={b}", flush=True)
 except Exception as e:
     print(f"::error::{type(e).__name__} {e}", flush=True)
     os._exit(2)
+# le flou devient une teinte pleine sans carte graphique : on exige que la fenêtre sache être transparente
 os._exit(0 if t > 5 or not w.glass else 1)
