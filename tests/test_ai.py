@@ -131,3 +131,20 @@ def test_silence_puis_parole_depuis_un_autre_fil(random_voice, tiny_content, pit
     t.start()
     t.join()
     assert not errs
+
+
+def test_phase_continue_entre_blocs():
+    """L'excitation de deux fenêtres décalées d'un bloc coïncide sur leur partie commune."""
+    from vocalyzer.ai.converter import StreamState
+    from vocalyzer.ai.rvc.models import SineGen
+    f0 = torch.cat((torch.linspace(120, 180, 50), torch.zeros(6), torch.linspace(180, 140, 24)))
+    g, st = SineGen(48000), StreamState(16, 0.33)
+    a = g(f0[None, :60], 480, st)[0][0, :, 0]
+    b = g(f0[None, 16:76], 480, st)[0][0, :, 0]
+    assert (a[16 * 480:] - b[: 44 * 480]).abs().max() < 2e-3
+
+
+def test_reglages_sans_decalage_de_parametres():
+    from vocalyzer.config import from_dict, to_dict
+    for e in MODES.values():
+        assert from_dict(Engine, to_dict(e)) == e and 10 <= e.safety_ms <= 60 and e.lookahead <= 10

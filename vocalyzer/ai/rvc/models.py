@@ -306,13 +306,16 @@ class SineGen(torch.nn.Module):
         return uv
 
     ### @yxlllc
-    def _f02sine(self, f0, upp):
+    def _f02sine(self, f0, upp, stream=None):
         rad = f0 / self.sampling_rate * torch.arange(
             1, upp + 1, device=f0.device
         )
         rad2 = torch.fmod(rad[..., -1:].float() + 0.5, 1.0) - 0.5
         rad_acc = rad2.cumsum(dim=1).fmod(1.0).to(f0)
         rad += F.pad(rad_acc, (0, 0, 1, -1))
+        if stream is not None:  # Vocalyzer : phase continue entre deux blocs
+            rad += stream.phase
+            stream.phase = torch.fmod(stream.phase + rad_acc[0, stream.block - 1, 0].double(), 1.0)
         rad = rad.reshape(f0.shape[0], -1, 1)
         rad = torch.multiply(
             rad,
@@ -323,7 +326,7 @@ class SineGen(torch.nn.Module):
         rad += rand_ini
         return torch.sin(2 * np.pi * rad)
 
-    def forward(self, f0, upp):
+    def forward(self, f0, upp, stream=None):
         """sine_tensor, uv = forward(f0)
         input F0: tensor(batchsize=1, length, dim=1)
                   f0 for unvoiced steps should be 0
@@ -332,13 +335,14 @@ class SineGen(torch.nn.Module):
         """
         with torch.no_grad():
             f0 = f0[:, None].transpose(1, 2)
-            sine_waves = self._f02sine(f0, upp) * self.sine_amp
+            sine_waves = self._f02sine(f0, upp, stream) * self.sine_amp
             uv = self._f02uv(f0)
             uv = F.interpolate(
                 uv.transpose(2, 1), scale_factor=float(upp), mode="nearest"
             ).transpose(2, 1)
             noise_amp = uv * self.noise_std + (1 - uv) * self.sine_amp / 3
-            noise = noise_amp * torch.randn_like(sine_waves)
+            noise = noise_amp * (torch.randn_like(sine_waves) if stream is None
+                                 else stream.source(sine_waves, upp))
             sine_waves = sine_waves * uv + noise
         return sine_waves, uv, noise
 
@@ -385,10 +389,10 @@ class SourceModuleHnNSF(torch.nn.Module):
         self.l_tanh = torch.nn.Tanh()
         # self.ddtype:int = -1
 
-    def forward(self, x, upp = 1):
+    def forward(self, x, upp = 1, stream=None):
         # if self.ddtype ==-1:
         #     self.ddtype = self.l_linear.weight.dtype
-        sine_wavs, uv, _ = self.l_sin_gen(x, upp)
+        sine_wavs, uv, _ = self.l_sin_gen(x, upp, stream)
         # print(x.dtype,sine_wavs.dtype,self.l_linear.weight.dtype)
         # if self.is_half:
         #     sine_wavs = sine_wavs.half()
@@ -480,8 +484,9 @@ class GeneratorNSF(torch.nn.Module):
         f0,
         g = None,
         n_res = None,
+        stream = None,
     ):
-        har_source, noi_source, uv = self.m_source(f0, self.upp)
+        har_source, noi_source, uv = self.m_source(f0, self.upp, stream)
         har_source = har_source.transpose(1, 2)
         if n_res is not None:
             n = int(n_res.item()) if isinstance(n_res, torch.Tensor) else int(n_res)
@@ -653,6 +658,7 @@ class SynthesizerTrnMs256NSFsid(nn.Module):
         skip_head = None,
         return_length = None,
         return_length2 = None,
+        stream = None,
     ):
         g = self.emb_g(sid).unsqueeze(-1)
         if skip_head is not None and return_length is not None:
@@ -665,16 +671,16 @@ class SynthesizerTrnMs256NSFsid(nn.Module):
             flow_head = max(head - 24, 0)
             dec_head = head - flow_head
             m_p, logs_p, x_mask = self.enc_p(phone, pitch, phone_lengths, flow_head)
-            z_p = (m_p + torch.exp(logs_p) * torch.randn_like(m_p) * 0.66666) * x_mask
+            z_p = (m_p + torch.exp(logs_p) * (torch.randn_like(m_p) * 0.66666 if stream is None else stream.latent(m_p))) * x_mask
             z = self.flow(z_p, x_mask, g=g, reverse=True)
             z = z[:, :, dec_head : dec_head + length]
             x_mask = x_mask[:, :, dec_head : dec_head + length]
             nsff0 = nsff0[:, head : head + length]
         else:
             m_p, logs_p, x_mask = self.enc_p(phone, pitch, phone_lengths)
-            z_p = (m_p + torch.exp(logs_p) * torch.randn_like(m_p) * 0.66666) * x_mask
+            z_p = (m_p + torch.exp(logs_p) * (torch.randn_like(m_p) * 0.66666 if stream is None else stream.latent(m_p))) * x_mask
             z = self.flow(z_p, x_mask, g=g, reverse=True)
-        o = self.dec(z * x_mask, nsff0, g=g, n_res=return_length2)
+        o = self.dec(z * x_mask, nsff0, g=g, n_res=return_length2, stream=stream)
         return o, x_mask, (z, z_p, m_p, logs_p)
 
 

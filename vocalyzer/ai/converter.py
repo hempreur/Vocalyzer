@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import logging
 import math
 import time
 from dataclasses import dataclass, field
@@ -18,7 +19,39 @@ from .features import ContentVec, Rmvpe, TimbreIndex, coarse
 from .resample import Resampler
 from .voice import VoiceModel
 
+log = logging.getLogger("moteur.ia")
 SEARCH = 1   # trames (10 ms) explorées par SOLA
+
+
+class StreamState:
+    """Aléas et phase partagés par les blocs successifs.
+
+    La fenêtre glisse : un même instant est synthétisé deux fois (fin d'un bloc, début du
+    suivant). Avec la même phase et les mêmes tirages, les deux versions coïncident.
+    """
+
+    def __init__(self, block: int, scale: float):
+        self.block, self.scale = block, scale
+        self.phase = torch.zeros((), dtype=torch.float64)
+        self._lat = self._src = None
+
+    @staticmethod
+    def _roll(old, ref, shift):
+        if old is None or old.shape != ref.shape:
+            return torch.randn_like(ref)
+        return torch.cat((old[:, shift:], torch.randn_like(ref[:, :shift])), 1)
+
+    def latent(self, m):
+        # axe du temps en dernier ; peut être plus court que le nombre de canaux
+        if self._lat is None or self._lat.shape != m.shape or self.block >= m.shape[-1]:
+            self._lat = torch.randn_like(m)
+        else:
+            self._lat = torch.cat((self._lat[..., self.block:], torch.randn_like(m[..., : self.block])), -1)
+        return self._lat * self.scale
+
+    def source(self, s, upp):
+        self._src = self._roll(self._src, s, self.block * upp)
+        return self._src
 
 
 @dataclass
@@ -30,13 +63,15 @@ class Timing:
 class Converter:
     def __init__(self, voice: VoiceModel, content: ContentVec, pitch: Rmvpe | None,
                  index: TimbreIndex | None, engine: Engine, params: Voice,
-                 device: torch.device, seed: int | None = None):
+                 device: torch.device, coherent: bool = True, noise_scale: float = 0.33, pre: int = 8):
         if voice.has_f0 and pitch is None:
             raise ValueError("Ce modèle nécessite RMVPE.")
         self.voice, self.content, self.pitch, self.index = voice, content, pitch, index
         self.cfg, self.params, self.device = engine, params, device
         self.block, self.fade = engine.block, engine.crossfade
-        self.ret = self.block + self.fade + SEARCH
+        self.look = engine.lookahead
+        self.pre = pre        # trames calculées puis jetées : contexte gauche du synthétiseur
+        self.ret = self.block + self.fade + SEARCH + self.look
         # nombre total de trames pair : ContentVec avance de 20 ms
         self.head = max(engine.context, 30)
         self.head += (self.head + self.ret) % 2
@@ -46,12 +81,14 @@ class Converter:
         self._formant: dict[int, Resampler] = {}
         t = torch.linspace(0, 1, self.fade * FRAME, device=device)
         self.fade_in = torch.sin(0.5 * math.pi * t) ** 2
+        self.coherent, self.noise_scale = coherent, noise_scale
+        self.trace: list | None = None
         self.reset()
 
     @property
     def delay(self) -> int:
         """Retard algorithmique maximal (échantillons), hors durée du bloc et calcul."""
-        return (self.fade + SEARCH) * FRAME
+        return (self.fade + SEARCH + self.look) * FRAME
 
     @torch.inference_mode()
     def reset(self) -> None:
@@ -59,6 +96,8 @@ class Converter:
         self.f0 = torch.zeros(self.frames, device=self.device)
         self.tail = torch.zeros(self.fade * FRAME, device=self.device)
         self.timing = Timing()
+        self.stream = StreamState(self.block, self.noise_scale)
+        self.stream.phase = self.stream.phase.to(self.device)
 
     @torch.inference_mode()
     def push(self, x: np.ndarray) -> None:
@@ -101,7 +140,8 @@ class Converter:
             t = self._mark("index", t, detail)
 
         factor = 2 ** (self.params.formant / 12)
-        ret2 = math.ceil(self.ret * factor)
+        seg = self.pre + self.ret
+        ret2 = math.ceil(seg * factor)
         args = [feats.to(self.voice.dtype).repeat_interleave(2, 0)[None],
                 torch.tensor([self.frames], device=self.device)]
         if self.voice.has_f0:
@@ -110,10 +150,11 @@ class Converter:
             f0 = self.pitch(wav[-(need * 160 - 160):])[:-1]
             self.f0[-(len(f0) - 3):] = f0[3:]      # 3 trames de bord peu fiables
             f = self.f0 * 2 ** ((self.params.pitch - self.params.formant) / 12)
-            args += [coarse(f)[None], (f * ret2 / self.ret)[None].to(self.voice.dtype)]
+            args += [coarse(f)[None], (f * ret2 / seg)[None]]
             t = self._mark("hauteur", t, detail)
         args.append(torch.zeros(1, dtype=torch.long, device=self.device))
-        y = self.voice.net.infer(*args, self.head, self.ret, ret2)[0][0, 0].float()
+        kw = {"stream": self.stream} if self.voice.has_f0 and self.coherent else {}
+        y = self.voice.net.infer(*args, self.head - self.pre, seg, ret2, **kw)[0][0, 0].float()
 
         up = int(factor * self.voice.sr // 100)
         if up != self.voice.sr // 100:
@@ -122,8 +163,8 @@ class Converter:
                 if len(self._formant) > 16:
                     self._formant.clear()
                 rs = self._formant[up] = Resampler(up, self.voice.sr // 100, self.device)
-            y = rs(y[: self.ret * up])
-        y = self.up(y)
+            y = rs(y[: seg * up])
+        y = self.up(y)[self.pre * FRAME:]
         y = F.pad(y, (0, max(0, self.ret * FRAME - len(y))))
         y = self._match_envelope(y)
         t = self._mark("synthèse", t, detail)
@@ -153,6 +194,10 @@ class Converter:
         num = F.conv1d(seg, self.tail[None, None])[0, 0]
         den = torch.sqrt(F.conv1d(seg.pow(2), torch.ones_like(self.tail)[None, None])[0, 0].clamp_min(0) + 1e-8)
         off = int(torch.argmax(num / den))
+        if self.trace is not None:      # mesure de qualité des raccords (tests uniquement)
+            self.trace.append((off, float((y[off: off + nf] @ self.tail)
+                                          / (y[off: off + nf].norm() * self.tail.norm() + 1e-9)),
+                               float(self.tail.pow(2).mean())))
         y = y[off:].clone()
         y[:nf] = y[:nf] * self.fade_in + self.tail * (1 - self.fade_in)
         self.tail = y[nb: nb + nf].clone()
@@ -163,6 +208,9 @@ class Converter:
         rng = np.random.default_rng(0)
         for _ in range(blocks):
             self.process((rng.standard_normal(self.block * FRAME) * 0.05).astype(np.float32))
+        for _ in range(3):
+            self.process(np.zeros(self.block * FRAME, np.float32), detail=True)
+        log.info("Durées de calcul (ms) : %s", {k: round(v, 1) for k, v in self.timing.parts.items()})
         self.reset()
 
 

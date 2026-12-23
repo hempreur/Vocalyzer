@@ -36,7 +36,7 @@ def test_ring_ordre_et_debordement():
 def test_derive_horloge_compensee_sans_coupure(ppm):
     """10 min simulées : le consommateur va 300 ppm plus vite ou plus lentement."""
     ring = Ring(SR)
-    rd = DriftReader(ring, margin=480)
+    rd = DriftReader(ring, margin=960)
     B, n, produced, t = 2880, 480, 0, 0.0
     fills = []
     x = np.zeros(B, np.float32)
