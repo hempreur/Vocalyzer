@@ -22,4 +22,8 @@ jobs:
           $k = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
           New-Item $k -Force | Out-Null
           Set-ItemProperty $k EnableTransparency 1 -Type DWord
+          foreach ($n in 'WWAHost','CloudExperienceHostBroker','UserOOBEBroker','msoobe','FirstLogonAnim') { taskkill /F /IM "$n.exe" 2>$null }
+          Get-Process | Where-Object MainWindowTitle | ForEach-Object { "$($_.Name) : $($_.MainWindowTitle)" }
+          Start-Sleep 3
           python essais/verre.py
+          exit 0

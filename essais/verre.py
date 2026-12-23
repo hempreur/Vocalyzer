@@ -69,6 +69,7 @@ scr = app.primaryScreen()
 back = Back(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
 back.setGeometry(scr.geometry())
 print(f"::notice::Windows {sys.getwindowsversion().build} dpr {scr.devicePixelRatio()}", flush=True)
+T = []
 CAS = {
     "couches + accent4": (True, False, lambda h: accent(h, 4, 0x20000000)),
     "couches + accent3": (True, False, lambda h: accent(h, 3, 0)),
@@ -99,13 +100,18 @@ for nom, (fl, nc, fn) in CAS.items():
             ecart = max(q.red() for q in px) - min(q.red() for q in px)
             moy = [sum(v) // len(px) for v in zip(*((q.red(), q.green(), q.blue()) for q in px))]
             lay = u.GetWindowLongW(W.HWND(h), -20) & 0x80000 != 0
-            print(f"::notice::{nom} actif={actif} layered={lay} ret={r} moyenne={moy} rayures={ecart}", flush=True)
+            T.append(f"{nom} actif={actif} layered={lay} ret={r} moyenne={moy} rayures={ecart}")
             if actif:
-                b = QBuffer()
-                b.open(QIODevice.WriteOnly)
-                im.copy(QRect(150, 100, 600, 400)).scaledToWidth(300, Qt.SmoothTransformation).save(b, "JPG", 60)
-                print(f"::notice title=IMG {nom}::" + base64.b64encode(bytes(b.data())).decode(), flush=True)
+                for wd, q in ((260, 50), (220, 40), (180, 35), (140, 30)):
+                    b = QBuffer()
+                    b.open(QIODevice.WriteOnly)
+                    im.copy(QRect(150, 100, 600, 400)).scaledToWidth(wd, Qt.SmoothTransformation).save(b, "JPG", q)
+                    t = base64.b64encode(bytes(b.data())).decode()
+                    if len(t) < 3900:
+                        break
+                print(f"::notice title=IMG {nom}::" + t, flush=True)
         w.close()
     except Exception as e:
         print(f"::error::{nom} {type(e).__name__} {e}", flush=True)
+print("::notice::" + "%0A".join(T), flush=True)
 os._exit(0)
