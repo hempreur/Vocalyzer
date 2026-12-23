@@ -22,9 +22,10 @@ from vocalyzer.ui.style import QSS
 app = QApplication([])
 app.setStyle("Fusion")
 app.setStyleSheet(QSS)
-back = QWidget(None, Qt.FramelessWindowHint)
+back = QWidget(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
 back.setGeometry(app.primaryScreen().geometry())
 w = Window(FakeClient())
+w.setWindowFlag(Qt.WindowStaysOnTopHint)
 
 
 def mesure() -> tuple[float, list, list]:
@@ -32,7 +33,7 @@ def mesure() -> tuple[float, list, list]:
     for col in ("#ff0000", "#0000ff"):
         back.setStyleSheet(f"background:{col}")
         back.show()
-        back.lower()
+        back.raise_()
         w.show()
         w.raise_()
         w.activateWindow()
