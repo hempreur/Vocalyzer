@@ -22,9 +22,9 @@ Réglez la **transposition** selon l'écart entre les deux voix : environ +12 d'
 
 | Mode | Son attendu avant calcul | Pour |
 |---|---|---|
-| ULTRA LOW LATENCY | 170 ms | Jeux, discussion rapide |
-| BALANCED | 250 ms | Usage quotidien |
-| ULTRA QUALITY | 330 ms | Streaming, enregistrement |
+| ULTRA LOW LATENCY | 150 ms | Jeux, discussion rapide |
+| BALANCED | 210 ms | Usage quotidien |
+| ULTRA QUALITY | 300 ms | Streaming, enregistrement |
 | CUSTOM | selon vos réglages | Ajustement fin |
 
 Ajoutez le calcul IA et les tampons des pilotes pour obtenir la latence totale, affichée en direct. **Performances > Lancer le test** chronomètre votre carte et propose un réglage.

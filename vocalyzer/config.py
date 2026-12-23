@@ -16,14 +16,14 @@ class Engine:
     crossfade: int = 4
     index_rate: float = 0.3
     safety_ms: float = 25.0   # réserve anti-saccades avant la sortie
-    lookahead: int = 4        # trames futures entendues par l'IA avant de synthétiser
+    lookahead: int = 0        # trames futures entendues par l'IA avant de synthétiser
 
 
 # Dimensionnés sur une RTX 4070 Laptop réelle : ~75 à 110 ms de calcul par bloc.
 MODES: dict[str, Engine] = {
-    "ULTRA LOW LATENCY": Engine(block=12, context=100, crossfade=2, index_rate=0.0, safety_ms=20, lookahead=2),
-    "BALANCED": Engine(block=16, context=200, crossfade=4, index_rate=0.3, safety_ms=25, lookahead=4),
-    "ULTRA QUALITY": Engine(block=20, context=300, crossfade=4, index_rate=0.5, safety_ms=30, lookahead=8),
+    "ULTRA LOW LATENCY": Engine(block=12, context=100, crossfade=2, index_rate=0.0, safety_ms=20),
+    "BALANCED": Engine(block=16, context=200, crossfade=4, index_rate=0.3, safety_ms=25),
+    "ULTRA QUALITY": Engine(block=25, context=300, crossfade=4, index_rate=0.5, safety_ms=30),
 }
 CUSTOM = "CUSTOM"
 

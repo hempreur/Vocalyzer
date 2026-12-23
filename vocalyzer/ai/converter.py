@@ -63,7 +63,7 @@ class Timing:
 class Converter:
     def __init__(self, voice: VoiceModel, content: ContentVec, pitch: Rmvpe | None,
                  index: TimbreIndex | None, engine: Engine, params: Voice,
-                 device: torch.device, coherent: bool = True, noise_scale: float = 0.33, pre: int = 8):
+                 device: torch.device, coherent: bool = False, noise_scale: float = 0.66666, pre: int = 0):
         if voice.has_f0 and pitch is None:
             raise ValueError("Ce modèle nécessite RMVPE.")
         self.voice, self.content, self.pitch, self.index = voice, content, pitch, index

@@ -2,7 +2,7 @@
 ; Embarque le code (quelques centaines de Ko) puis lance scripts\installer.ps1,
 ; qui telecharge Python, PyTorch et les modeles depuis leurs sources officielles.
 #define Nom "Neural Voice Studio AI"
-#define Version "0.1.3"
+#define Version "0.1.4"
 [Setup]
 AppId={{7B2B0C1E-6E0B-4C57-9E0C-6D1E7F2A9C41}
 AppName={#Nom}
