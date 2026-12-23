@@ -56,7 +56,7 @@ def test_retard_accumule_est_elimine():
     ring = Ring(SR * 2)
     rd = DriftReader(ring, margin=480)
     ring.write(np.zeros(SR, np.float32))
-    for _ in range(3):
+    for _ in range(4):          # 3 lectures d'attente (réserve), puis la première vraie lecture
         rd.read(480)
     assert rd.skips == 1 and len(ring) < 480 * 3
 
