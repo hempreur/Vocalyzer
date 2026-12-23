@@ -26,6 +26,20 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           .venv/Scripts/python.exe -m pytest -q -s
           exit $LASTEXITCODE
+      - name: Lancement par l'executable et raccourci
+        shell: powershell
+        run: |
+          $l = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Neural Voice Studio AI.lnk'))
+          if ($l.TargetPath -notlike '*NeuralVoiceStudio.exe') { throw "Raccourci incorrect : $($l.TargetPath)" }
+          Start-Process ./NeuralVoiceStudio.exe
+          Start-Sleep 25
+          $p = Get-Process pythonw -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle }
+          Get-Content "$env:LOCALAPPDATA/NeuralVoiceStudio/journaux/interface.log" -ErrorAction SilentlyContinue
+          if (-not $p) { throw "L'interface ne s'est pas ouverte" }
+          Write-Host "Fenetre : $($p.MainWindowTitle)"
+          if (Select-String -Path "$env:LOCALAPPDATA/NeuralVoiceStudio/journaux/interface.log" -Pattern 'CRITICAL','Traceback' -Quiet) { throw 'Erreur dans le journal' }
+          if (-not (Test-Path "$env:LOCALAPPDATA/NeuralVoiceStudio/raccourcis.txt")) { throw 'Mise a jour des raccourcis non faite' }
+          Get-Process pythonw | Stop-Process -Force
       - name: Installateur EXE
         shell: powershell
         run: |

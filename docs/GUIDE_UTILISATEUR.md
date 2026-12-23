@@ -14,6 +14,8 @@ Vous avez déjà une voix RVC ? **Bibliothèque > Importer une voix RVC (.pth)**
 2. **Conversion en direct** : choisissez la voix, puis **Démarrer**.
 3. Dans Discord, OBS, Bigo Live, FiveM, Zoom, etc., choisissez le micro **CABLE Output (VB-Audio Virtual Cable)**.
 
+Depuis l'**Accueil**, le grand bouton rond et l'interrupteur démarrent ou arrêtent l'audio.
+
 Le bandeau du haut indique toujours ce que les autres entendent : conversion active, voix réelle, micro coupé ou sortie muette.
 
 Réglez la **transposition** selon l'écart entre les deux voix : environ +12 d'une voix grave vers une voix aiguë, -12 dans l'autre sens. Elle est mémorisée par voix dans la Bibliothèque.

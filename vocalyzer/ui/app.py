@@ -6,16 +6,19 @@ import sys
 import threading
 import time
 
-from PySide6.QtCore import QEasingCurve, QObject, QPropertyAnimation, Qt, QTimer, Signal
-from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QFrame, QGraphicsOpacityEffect, QHBoxLayout,
-                               QListWidget, QMainWindow, QMessageBox, QStackedWidget, QVBoxLayout, QWidget)
+from PySide6.QtCore import QEasingCurve, QObject, QPointF, QPropertyAnimation, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
+from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QGraphicsOpacityEffect, QHBoxLayout, QLabel,
+                               QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton, QStackedWidget,
+                               QVBoxLayout, QWidget)
 
-from .. import APP_NAME, config, hardware, logs, models
+from .. import APP_NAME, __version__, config, hardware, logs, models, paths
 from ..engine.host import Client
 from ..store import Store
 from . import pages
 from .hotkeys import Hotkeys
-from .widgets import BAD, DIM, OK, QSS, VIOLET, WARN, label, row
+from .style import BAD, DIM, IMAGES, MAGENTA, OK, QSS, WARN, icon
+from .widgets import Pill, label, row
 
 log = logging.getLogger("interface")
 
@@ -28,17 +31,158 @@ class Bridge(QObject):
         self.run.connect(lambda f: f(), Qt.QueuedConnection)
 
 
+class Shell(QWidget):
+    """Fond « verre » de la fenêtre, peint une seule fois par taille, et bords de redimensionnement."""
+    EDGE = 6
+
+    def __init__(self, win):
+        super().__init__()
+        self.win, self.cache = win, None
+        self.setMouseTracking(True)
+
+    def _background(self) -> QPixmap:
+        k = self.devicePixelRatioF()
+        w, h = self.width(), self.height()
+        pm = QPixmap(int(w * k), int(h * k))
+        pm.setDevicePixelRatio(k)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.Antialiasing)
+        g = QLinearGradient(0, 0, w, h)
+        for t, c in ((0, "#0A1550"), (0.35, "#070E3A"), (0.7, "#08134C"), (1, "#0A1D70")):
+            g.setColorAt(t, QColor(c))
+        p.fillRect(0, 0, w, h, g)
+        for x, y, r, c in ((0.95, 0.0, 0.55, (30, 90, 255, 95)), (0.1, 0.97, 0.3, (150, 40, 255, 60)),
+                           (0.46, 0.3, 0.3, (60, 60, 230, 70)), (0.85, 1.0, 0.4, (20, 110, 255, 75))):
+            q = QRadialGradient(QPointF(w * x, h * y), max(w, h) * r)
+            q.setColorAt(0, QColor(*c))
+            q.setColorAt(1, QColor(c[0], c[1], c[2], 0))
+            p.fillRect(0, 0, w, h, q)
+        for i in range(5):              # rubans discrets
+            path = QPainterPath(QPointF(w * (0.42 + i * 0.05), 0))
+            path.cubicTo(w * (0.62 + i * 0.06), h * 0.22, w * (0.52 + i * 0.05), h * 0.55, w * (0.9 + i * 0.05), h)
+            p.setPen(QPen(QColor(70, 120, 255, 26 - i * 3), 46 - i * 6))
+            p.drawPath(path)
+        # onde décorative au bas du menu
+        for i in range(9):
+            y = h - 120
+            path = QPainterPath(QPointF(8, y + 22 - i * 1.5))
+            path.cubicTo(80, y - 30 + i * 7, 120, y + 62 - i * 5, 236, y - 34 + i * 4)
+            lg = QLinearGradient(8, 0, 236, 0)
+            lg.setColorAt(0, QColor(150, 50, 255, 0))
+            lg.setColorAt(0.5, QColor(255, 80, 255, 150 if i == 4 else 60))
+            lg.setColorAt(1, QColor(150, 60, 255, 20))
+            p.setPen(QPen(lg, 2.2 if i == 4 else 1))
+            p.drawPath(path)
+        lg = QLinearGradient(0, 0, w, 0)
+        for t, a in ((0, 60), (0.5, 255), (1, 60)):
+            lg.setColorAt(t, QColor(90, 130, 255, a))
+        p.setPen(QPen(lg, 1.6))
+        p.drawLine(QPointF(0, 70), QPointF(w, 70))
+        p.setPen(QPen(QColor(150, 158, 255, 60), 1))
+        p.drawLine(QPointF(246, 70), QPointF(246, h))
+        p.setPen(QPen(QColor(160, 168, 255, 190), 1.4))
+        p.setBrush(Qt.NoBrush)
+        p.drawRoundedRect(QRectF(0.7, 0.7, w - 1.4, h - 1.4), 9, 9)
+        p.end()
+        return pm
+
+    def paintEvent(self, e):
+        key = (self.size(), self.devicePixelRatioF())
+        if self.cache is None or self.cache[0] != key:
+            self.cache = (key, self._background())
+        p = QPainter(self)
+        p.setClipRect(e.rect())
+        p.drawPixmap(0, 0, self.cache[1])
+
+    def _edges(self, pos):
+        e = Qt.Edges()
+        if self.win.full:
+            return e
+        if pos.x() < self.EDGE:
+            e |= Qt.LeftEdge
+        if pos.x() > self.width() - self.EDGE:
+            e |= Qt.RightEdge
+        if pos.y() < self.EDGE:
+            e |= Qt.TopEdge
+        if pos.y() > self.height() - self.EDGE:
+            e |= Qt.BottomEdge
+        return e
+
+    def mouseMoveEvent(self, ev):
+        e = self._edges(ev.position())
+        diag = {Qt.LeftEdge | Qt.TopEdge: Qt.SizeFDiagCursor, Qt.RightEdge | Qt.BottomEdge: Qt.SizeFDiagCursor,
+                Qt.RightEdge | Qt.TopEdge: Qt.SizeBDiagCursor, Qt.LeftEdge | Qt.BottomEdge: Qt.SizeBDiagCursor}
+        cur = next((c for k, c in diag.items() if k == e), None)
+        if cur is None:
+            cur = (Qt.SizeHorCursor if e & (Qt.LeftEdge | Qt.RightEdge) else
+                   Qt.SizeVerCursor if e & (Qt.TopEdge | Qt.BottomEdge) else Qt.ArrowCursor)
+        self.setCursor(cur)
+
+    def mousePressEvent(self, ev):
+        e = self._edges(ev.position())
+        if ev.button() == Qt.LeftButton and e:
+            self.window().windowHandle().startSystemResize(e)
+
+
+class TitleBar(QWidget):
+    def __init__(self, win):
+        super().__init__()
+        self.win = win
+        self.setFixedHeight(64)
+        h = QHBoxLayout(self)
+        h.setContentsMargins(34, 0, 12, 0)
+        h.setSpacing(6)
+        logo = QLabel()
+        pm = QPixmap(str(IMAGES / "logo.png"))
+        k = max(1.0, win.devicePixelRatioF()) * 2
+        pm = pm.scaledToHeight(int(56 * k), Qt.SmoothTransformation)
+        pm.setDevicePixelRatio(k)
+        logo.setPixmap(pm)
+        logo.setAccessibleName(APP_NAME)
+        logo.setAttribute(Qt.WA_TransparentForMouseEvents)
+        h.addWidget(logo)
+        h.addSpacing(34)
+        win.pill = Pill()
+        h.addWidget(win.pill)
+        h.addSpacing(12)
+        win.msg = label("", "dim")
+        h.addWidget(win.msg, 1)
+        for name, ic, fn in (("Paramètres", "engrenage", win.open_settings), ("Réduire", "reduire", win.showMinimized),
+                             ("Agrandir", "agrandir", win.toggle_full), ("Fermer", "fermer", win.close)):
+            b = QPushButton()
+            b.setObjectName("winclose" if ic == "fermer" else "winbtn")
+            b.setIcon(icon(ic))
+            b.setIconSize(QSize(21, 21))
+            b.setToolTip(name)
+            b.setAccessibleName(name)
+            b.clicked.connect(lambda _=False, f=fn: f())
+            h.addWidget(b)
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.LeftButton and not self.win.full:
+            self.window().windowHandle().startSystemMove()
+
+    def mouseDoubleClickEvent(self, e):
+        self.win.toggle_full()
+
+
 class Window(QMainWindow):
     def __init__(self, client=None):
         super().__init__()
         self.setWindowTitle(APP_NAME)
-        self.resize(1180, 800)
-        self.setMinimumSize(900, 600)
+        self.setWindowIcon(QIcon(str(IMAGES / "icone.ico")))
+        self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint | Qt.WindowSystemMenuHint | Qt.WindowMinMaxButtonsHint)
+        self.full, self.normal = False, None
+        area = self.screen().availableGeometry()
+        self.setMinimumSize(min(1180, area.width()), min(620, area.height()))
+        self.resize(min(1440, int(area.width() * 0.95)), min(830, int(area.height() * 0.95)))
+        self.move(area.center() - self.rect().center())
         self.store = Store()
         self.s = self.store.load()
         if self.s.profile_id and not self.store.profile(self.s.profile_id):
             self.s.profile_id = 0
         self.devices: dict = {}
+        self.missing = False
         self.st: dict = {}
         self.restarts: list[float] = []
         self.bridge = Bridge()
@@ -59,47 +203,70 @@ class Window(QMainWindow):
         self.bind_hotkeys()
 
     def _build(self):
-        root = QWidget()
-        h = QHBoxLayout(root)
-        h.setContentsMargins(0, 0, 0, 0)
-        h.setSpacing(0)
-        side = QFrame()
-        side.setObjectName("side")
-        side.setFixedWidth(222)
-        v = QVBoxLayout(side)
-        v.setContentsMargins(12, 18, 12, 12)
-        v.addWidget(label("Neural Voice Studio", "brand"))
+        root = Shell(self)
+        v = QVBoxLayout(root)
+        v.setContentsMargins(6, 6, 6, 6)
+        v.setSpacing(6)
+        v.addWidget(TitleBar(self))
+        h = QHBoxLayout()
+        h.setSpacing(6)
+        v.addLayout(h, 1)
+        side = QVBoxLayout()
+        side.setContentsMargins(10, 8, 10, 10)
         self.nav = QListWidget()
         self.nav.setObjectName("nav")
         self.nav.setAccessibleName("Navigation")
-        self.nav.addItems([p.title for p in pages.PAGES])
-        v.addWidget(self.nav)
-        h.addWidget(side)
-        right = QVBoxLayout()
-        right.setSpacing(0)
-        bar = QFrame()
-        bar.setObjectName("bar")
-        b = QHBoxLayout(bar)
-        b.setContentsMargins(26, 10, 26, 10)
-        self.pill, self.msg = label(""), label("", "dim")
-        b.addWidget(self.pill)
-        b.addStretch()
-        b.addWidget(self.msg)
-        right.addWidget(bar)
+        self.nav.setFixedWidth(214)
+        self.nav.setIconSize(QSize(23, 23))
+        self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        for P in pages.PAGES:
+            it = QListWidgetItem(icon(P.icon), "  " + P.title)
+            it.setSizeHint(QSize(200, 44))
+            self.nav.addItem(it)
+        side.addWidget(self.nav, 1)
+        self.ready_dot, self.ready = label("●"), label("")
+        self.ready.setStyleSheet("font-size:14px")
+        ready = row(self.ready_dot, self.ready)
+        ready.setContentsMargins(16, 0, 0, 8)
+        side.addLayout(ready)
+        h.addLayout(side)
         self.stack = QStackedWidget()
         self.pages = [P(self) for P in pages.PAGES]
         for p in self.pages:
             self.stack.addWidget(p)
-        right.addWidget(self.stack)
-        h.addLayout(right, 1)
+        h.addWidget(self.stack, 1)
         self.setCentralWidget(root)
         self.nav.currentRowChanged.connect(self.show_page)
         self.nav.setCurrentRow(0)
+
+    # -- fenêtre sans bordure -------------------------------------------------
+    def toggle_full(self):
+        """Agrandit à la zone de travail : la barre des tâches reste visible."""
+        if self.full:
+            self.full = False
+            self.setGeometry(self.normal)
+        else:
+            self.normal, self.full = self.geometry(), True
+            self.setGeometry(self.screen().availableGeometry())
+
+    def open_settings(self):
+        self.nav.setCurrentRow(next(i for i, p in enumerate(self.pages) if isinstance(p, pages.SettingsPage)))
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        if sys.platform == "win32":
+            import ctypes
+            v = ctypes.c_int(2)          # coins arrondis de Windows 11 ; sans effet avant
+            try:
+                ctypes.windll.dwmapi.DwmSetWindowAttribute(int(self.winId()), 33, ctypes.byref(v), 4)
+            except OSError:
+                pass
 
     def show_page(self, i):
         p = self.pages[i]
         p.refresh()
         self.stack.setCurrentIndex(i)
+        self.pill.setVisible(i != 0)          # l'accueil a son propre bandeau
         fx = QGraphicsOpacityEffect(p)
         p.setGraphicsEffect(fx)
         a = QPropertyAnimation(fx, b"opacity", p, duration=130, startValue=0.3, endValue=1.0)
@@ -151,6 +318,7 @@ class Window(QMainWindow):
         self.call("configure", settings=config.to_dict(self.s), profile=self.profile())
 
     def reload(self):
+        self.missing = bool(models.missing(False))
         for p in self.pages:
             p.refresh()
         self._push()
@@ -166,8 +334,19 @@ class Window(QMainWindow):
         self.s.mode = mode
         self.push()
         for p in self.pages:
-            if isinstance(p, (pages.Live, pages.Perf)):
+            if isinstance(p, (pages.Dashboard, pages.Live, pages.Perf)):
                 p.refresh()
+
+    def pick_device(self, kind, dev):
+        setattr(self.s.routing, kind, dev)
+        self.push()
+        for p in self.pages:
+            if isinstance(p, (pages.Dashboard, pages.RoutingPage)):
+                p.refresh()
+
+    def preview_active(self):
+        if p := self.profile():
+            next(x for x in self.pages if isinstance(x, pages.Library)).preview(p)
 
     def toggle(self):
         if self.st.get("running"):
@@ -193,7 +372,7 @@ class Window(QMainWindow):
                 r.output = d["cable"]          # premier démarrage : câble virtuel choisi d'office
                 self.push()
             for p in self.pages:
-                if isinstance(p, pages.RoutingPage):
+                if isinstance(p, (pages.Dashboard, pages.RoutingPage)):
                     p.refresh()
         self.call("refresh" if rescan else "devices", ok)
 
@@ -256,26 +435,53 @@ class Window(QMainWindow):
 
     def _pill(self, st):
         if not st["running"]:
-            t, c = "ARRÊTÉ", DIM
+            t = "ARRÊTÉ", "Conversion inactive", DIM
         elif "perdu" in st["state"]:
-            t, c = st["state"].upper(), BAD
+            t = "ERREUR", st["state"].capitalize(), BAD
         elif st["muted"]:
-            t, c = "MICRO COUPÉ", WARN
+            t = "MUET", "Micro coupé", WARN
         elif st["converting"]:
-            t, c = f"CONVERSION ACTIVE · {st['voice']}", VIOLET
+            t = "LIVE", "Conversion active", OK
         elif st["bypass"] or not self.s.profile_id:
-            t, c = "VOIX RÉELLE", OK
+            t = "DIRECT", "Voix réelle transmise", MAGENTA
         else:
-            t, c = "VOIX EN ATTENTE (sortie muette)", WARN
-        if self.pill.text() != t:
-            self.pill.setText(t)
-            r, g, b = (int(c[i: i + 2], 16) for i in (1, 3, 5))
-            self.pill.setStyleSheet(f"color:white;background:rgba({r},{g},{b},70);border:1px solid {c};border-radius:11px;"
-                                    "padding:4px 12px;font-weight:600;")
+            t = "ATTENTE", "Voix en chargement, sortie muette", WARN
+        self.pill.set(*t)
+        self.pages[0].pill.set(*t)
+        # état général, bas du menu
+        if st["error"]:
+            r = "Voir Diagnostics", BAD
+        elif st["loading"]:
+            r = "Chargement de la voix…", WARN
+        elif self.missing:
+            r = "Modèles à télécharger", WARN
+        elif not self.devices.get("inputs"):
+            r = "Aucun microphone", WARN
+        else:
+            r = "Système prêt", OK
+        if self.ready.text() != r[0]:
+            self.ready.setText(r[0])
+            self.ready_dot.setStyleSheet(f"color:{r[1]};font-size:17px")
 
     def usage(self):
         if self.stack.currentIndex() == 0 and not self.isMinimized():
             self.background(hardware.usage, self.pages[0].on_usage)
+
+    def update_shortcuts(self):
+        """Après une mise à jour, donne le logo aux raccourcis déjà présents (une fois par version)."""
+        script = paths.ROOT / "scripts" / "raccourci.ps1"
+        mark = paths.data_dir() / "raccourcis.txt"
+        if sys.platform != "win32" or not script.exists() or not (paths.ROOT / "NeuralVoiceStudio.exe").exists():
+            return
+        if mark.exists() and mark.read_text("utf-8") == __version__:
+            return
+
+        def work():
+            import subprocess
+            subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script),
+                            "-MajSeulement"], check=True, timeout=60, creationflags=subprocess.CREATE_NO_WINDOW)
+            mark.write_text(__version__, "utf-8")
+        self.background(work, None, lambda e: None)
 
     # -- assistant ----------------------------------------------------------
     def wizard(self):
@@ -325,12 +531,17 @@ class Window(QMainWindow):
 
 def main() -> int:
     logs.setup("interface")
+    if sys.platform == "win32":          # icône propre dans la barre des tâches
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("NeuralVoiceStudio.AI")
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
+    app.setWindowIcon(QIcon(str(IMAGES / "icone.ico")))
     app.setStyle("Fusion")
     app.setStyleSheet(QSS)
     w = Window()
     w.show()
+    w.update_shortcuts()
     if not w.s.wizard_done:
         QTimer.singleShot(2500, w.wizard)
     return app.exec()

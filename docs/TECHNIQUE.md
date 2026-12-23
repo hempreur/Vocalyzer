@@ -71,6 +71,8 @@ powershell -ExecutionPolicy Bypass -File scripts\compiler_installateur.ps1
 
 Le résultat est dans `dist\`. Il n'est pas signé : Windows SmartScreen affichera un avertissement (un certificat est payant). PyTorch (~3 Go) est téléchargé à l'installation plutôt qu'inclus.
 
+Images et lanceur `NeuralVoiceStudio.exe` : `python scripts/generer_icones.py logo.png` puis `python scripts/compiler_lanceur.py` (demandent `pillow` et `ziglang`). Le lanceur, dont la source est dans `installer/lanceur`, démarre seulement le Python privé du dossier.
+
 ## Arborescence
 
 ```

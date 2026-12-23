@@ -3,64 +3,14 @@ from __future__ import annotations
 
 import collections
 import math
-from pathlib import Path
 
-from PySide6.QtCore import QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import (QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import (QColor, QConicalGradient, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap,
+                           QRadialGradient)
+from PySide6.QtWidgets import (QAbstractButton, QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton,
                                QScrollArea, QSizePolicy, QSlider, QVBoxLayout, QWidget)
 
-VIOLET, BLUE, CYAN = "#8B5CF6", "#3B82F6", "#22D3EE"
-OK, WARN, BAD, DIM, TEXT = "#34D399", "#FBBF24", "#F87171", "#9A9CB8", "#ECECF6"
-
-_UI = Path(__file__).parent.as_posix()
-QSS = f"""
-* {{ font-family: 'Segoe UI Variable','Segoe UI','Noto Sans','DejaVu Sans'; font-size: 13px; color: {TEXT}; }}
-QMainWindow, QDialog, #page, QScrollArea, QScrollArea > QWidget > QWidget {{ background: #0D0E17; border: none; }}
-#side {{ background: #11121E; border-right: 1px solid #20223A; }}
-#brand {{ font-size: 15px; font-weight: 700; }}
-#title {{ font-size: 24px; font-weight: 700; }}
-#dim {{ color: {DIM}; }}
-#value {{ font-size: 21px; font-weight: 600; }}
-#card {{ background: #151726; border: 1px solid #23263F; border-radius: 12px; }}
-#cardtitle {{ font-size: 14px; font-weight: 600; }}
-#bar {{ background: #11121E; border-bottom: 1px solid #20223A; }}
-QListWidget {{ background: #10111C; border: 1px solid #23263F; border-radius: 10px; padding: 4px; outline: 0; }}
-QListWidget::item {{ padding: 9px 10px; border-radius: 7px; }}
-QListWidget::item:selected {{ background: #2A2558; color: white; }}
-QListWidget::item:hover:!selected {{ background: #1A1C2E; }}
-#nav {{ background: transparent; border: none; }}
-#nav::item {{ padding: 10px 12px; margin: 1px 0; color: {DIM}; }}
-#nav::item:selected {{ color: white; background: #2A2558; border-left: 3px solid {VIOLET}; }}
-QPushButton {{ background: #1F2238; border: 1px solid #30345A; border-radius: 8px; padding: 8px 14px; }}
-QPushButton:hover {{ background: #292D4A; border-color: {VIOLET}; }}
-QPushButton:focus, QComboBox:focus, QLineEdit:focus, QSpinBox:focus {{ border: 1px solid {BLUE}; }}
-QPushButton:disabled {{ color: #5C5F7C; background: #171928; border-color: #22243A; }}
-QPushButton:checked {{ background: #7C2D3A; border-color: {BAD}; }}
-QPushButton#primary {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #7C4DEE,stop:1 #2F6FE8); border: none; font-weight: 600; }}
-QPushButton#primary:hover {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #8F64FF,stop:1 #4482FA); }}
-QPushButton#primary:disabled {{ background: #22243A; }}
-QComboBox, QLineEdit, QSpinBox, QKeySequenceEdit, QPlainTextEdit {{ background: #10111C; border: 1px solid #30345A; border-radius: 8px; padding: 7px 9px; selection-background-color: {VIOLET}; }}
-QComboBox::drop-down {{ border: none; width: 26px; }}
-QComboBox::down-arrow {{ image: url("{_UI}/fleche.svg"); width: 12px; height: 12px; }}
-QComboBox QAbstractItemView {{ background: #151726; border: 1px solid #30345A; selection-background-color: #2A2558; }}
-QSlider::groove:horizontal {{ height: 4px; background: #2A2D48; border-radius: 2px; }}
-QSlider::sub-page:horizontal {{ background: {VIOLET}; border-radius: 2px; }}
-QSlider::handle:horizontal {{ background: white; width: 14px; height: 14px; margin: -5px 0; border-radius: 7px; }}
-QSlider::sub-page:horizontal:disabled {{ background: #3A3D5C; }} QSlider::handle:horizontal:disabled {{ background: #6A6D8C; }}
-QCheckBox::indicator {{ width: 16px; height: 16px; border-radius: 5px; border: 1px solid #454A75; background: #10111C; }}
-QCheckBox::indicator:checked {{ background: {VIOLET}; border-color: {VIOLET}; image: url("{_UI}/coche.svg"); }}
-QTableCornerButton::section {{ background: #151726; border: none; }}
-QProgressBar {{ background: #10111C; border: 1px solid #23263F; border-radius: 7px; height: 14px; text-align: center; font-size: 11px; }}
-QProgressBar::chunk {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 {VIOLET},stop:1 {BLUE}); border-radius: 6px; }}
-QTableWidget {{ background: #10111C; border: 1px solid #23263F; border-radius: 8px; gridline-color: #20223A; }}
-QHeaderView::section {{ background: #151726; border: none; padding: 7px; color: {DIM}; }}
-QScrollBar:vertical {{ background: transparent; width: 10px; }}
-QScrollBar::handle:vertical {{ background: #30345A; border-radius: 5px; min-height: 30px; }}
-QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{ background: none; height: 0; }}
-QToolTip {{ background: #1F2238; color: white; border: 1px solid {VIOLET}; padding: 5px; }}
-"""
-
+from .style import CYAN, DIM, MINT, TEXT, VIOLET, WARN, pixmap
 
 def label(text="", name="", wrap=False) -> QLabel:
     w = QLabel(text)
@@ -107,6 +57,8 @@ class Card(QFrame):
 
 class Page(QScrollArea):
     title = ""
+    icon = ""
+    header = True
 
     def __init__(self, ctx):
         super().__init__()
@@ -118,10 +70,12 @@ class Page(QScrollArea):
         self.v = QVBoxLayout(inner)
         self.v.setContentsMargins(26, 22, 26, 22)
         self.v.setSpacing(14)
-        self.v.addWidget(label(self.title, "title"))
+        if self.header:
+            self.v.addWidget(label(self.title, "title"))
         self.setWidget(inner)
         self.build()
-        self.v.addStretch()
+        if self.header:
+            self.v.addStretch()
 
     def build(self): ...
     def refresh(self): ...
@@ -156,33 +110,33 @@ class Stat(QWidget):
 
 
 class Meter(QWidget):
-    """Vumètre -60…0 dB."""
+    """Vumètre segmenté, -60…0 dB."""
+    N = 11
+
     def __init__(self):
         super().__init__()
-        self.setFixedHeight(12)
-        self.db, self.hold = -60.0, -60.0
+        self.setFixedHeight(16)
+        self.db = -60.0
 
     def set(self, v):
-        self.db = max(-60.0, min(0.0, v))
-        self.hold = max(self.db, self.hold - 0.6)
-        self.update()
+        v = max(-60.0, min(0.0, v))
+        if v != self.db:
+            self.db = v
+            self.update()
 
     def paintEvent(self, _):
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        r = QRectF(self.rect())
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor("#10111C"))
-        p.drawRoundedRect(r, 6, 6)
-        g = QLinearGradient(0, 0, r.width(), 0)
-        for a, c in ((0, VIOLET), (0.6, BLUE), (0.85, CYAN), (0.95, WARN), (1, BAD)):
-            g.setColorAt(a, QColor(c))
-        path = QPainterPath()
-        path.addRoundedRect(r, 6, 6)
-        p.setClipPath(path)
-        p.fillRect(QRectF(0, 0, r.width() * (self.db + 60) / 60, r.height()), g)
-        if self.hold > -59:
-            p.fillRect(QRectF(r.width() * (self.hold + 60) / 60 - 2, 0, 2, r.height()), QColor("white"))
+        w = (self.width() - 1) / self.N
+        lit = (self.db + 60) / 60 * self.N
+        for i in range(self.N):
+            r = QRectF(i * w + 0.5, 0.5, w - 2, self.height() - 1)
+            p.setPen(QPen(QColor(150, 158, 255, 110), 1))
+            p.setBrush(QColor(16, 24, 76, 150))
+            p.drawRect(r)
+            part = min(1.0, lit - i)
+            if part > 0:
+                c = "#FF5470" if i == self.N - 1 else WARN if i == self.N - 2 else "#34E85A"
+                p.fillRect(QRectF(r.x() + 1, r.y() + 1, (r.width() - 1) * part, r.height() - 1), QColor(c))
 
 
 class Waveform(QWidget):
@@ -203,7 +157,7 @@ class Waveform(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         w, h = self.width(), self.height()
-        p.setPen(QPen(QColor("#23263F"), 1))
+        p.setPen(QPen(QColor(132, 142, 255, 70), 1))
         p.drawLine(0, h // 2, w, h // 2)
         path = QPainterPath()
         n = len(self.d)
@@ -294,3 +248,336 @@ class Bind:
         o = self.get()
         for f, s in self.items:
             s(getattr(o, f))
+
+
+class Pill(QWidget):
+    """Bandeau d'état : toujours fidèle à ce que les autres entendent."""
+
+    def __init__(self, big=False):
+        super().__init__()
+        self.big, self.head, self.body, self.color = big, "", "", DIM
+        self.setFixedHeight(46 if big else 30)
+
+    def text(self):
+        return f"{self.head} {self.body}".strip()
+
+    def set(self, head, body, color):
+        if (head, body, color) != (self.head, self.body, self.color):
+            self.head, self.body, self.color = head, body, color
+            self.setAccessibleName(self.text())
+            self.updateGeometry()
+            self.update()
+
+    def _fonts(self):
+        a, b = QFont(self.font()), QFont(self.font())
+        a.setPixelSize(18 if self.big else 12)
+        b.setPixelSize(17 if self.big else 12)
+        a.setBold(True)
+        return a, b
+
+    def sizeHint(self):
+        from PySide6.QtGui import QFontMetrics
+        a, b = self._fonts()
+        w = QFontMetrics(a).horizontalAdvance(self.head) + QFontMetrics(b).horizontalAdvance(self.body)
+        return QSize(w + (104 if self.big else 64), self.height())
+
+    def minimumSizeHint(self):
+        return self.sizeHint()
+
+    def paintEvent(self, _):
+        from PySide6.QtGui import QFontMetrics
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        h = self.height()
+        c = QColor(self.color)
+        fill = QColor(c)
+        fill.setAlpha(38)
+        p.setPen(QPen(c, 1.6))
+        p.setBrush(fill)
+        p.drawRoundedRect(QRectF(self.rect()).adjusted(1.5, 1.5, -1.5, -1.5), h / 2 - 2, h / 2 - 2)
+        d = 14 if self.big else 9
+        x = 28 if self.big else 15
+        p.setPen(Qt.NoPen)
+        p.setBrush(c)
+        p.drawEllipse(QRectF(x, (h - d) / 2, d, d))
+        a, b = self._fonts()
+        x += d + (14 if self.big else 8)
+        p.setFont(a)
+        p.setPen(c)
+        p.drawText(QRectF(x, 0, self.width(), h), Qt.AlignVCenter | Qt.AlignLeft, self.head)
+        x += QFontMetrics(a).horizontalAdvance(self.head) + (18 if self.big else 7)
+        p.setFont(b)
+        p.setPen(QColor(TEXT))
+        p.drawText(QRectF(x, 0, self.width(), h), Qt.AlignVCenter | Qt.AlignLeft, self.body)
+
+
+class Orb(QAbstractButton):
+    """Grand bouton Démarrer/Arrêter. Onde du micro à gauche, onde de sortie à droite (niveaux réels)."""
+
+    def __init__(self):
+        super().__init__()
+        self.setFixedHeight(206)
+        self.setMinimumWidth(420)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.setCursor(Qt.PointingHandCursor)
+        self.on = False
+        self.a, self.b = (collections.deque([0.0] * 120, maxlen=120) for _ in range(2))
+        self._ring: dict = {}
+
+    def set(self, on, wave_in, wave_out):
+        if on != self.on:
+            self.on = on
+            self.setAccessibleName("Arrêter" if on else "Démarrer")
+            self.setToolTip("Arrêter" if on else "Démarrer")
+            self.update()
+        self.a.extend(wave_in)
+        self.b.extend(wave_out)
+        if wave_in or wave_out:
+            self.update()
+
+    def hitButton(self, pos):
+        return (QPointF(pos) - QPointF(self.width() / 2, self.height() / 2)).manhattanLength() < 135
+
+    def _disc(self, on, hover) -> QPixmap:
+        key = (on, hover, self.devicePixelRatioF())
+        if key in self._ring:
+            return self._ring[key]
+        n, k = 206, key[2]
+        pm = QPixmap(int(n * k), int(n * k))
+        pm.setDevicePixelRatio(k)
+        pm.fill(Qt.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.Antialiasing)
+        c, r = QPointF(n / 2, n / 2), 82.0
+        sw = QConicalGradient(c, 45)
+        for t, col in ((0, "#27C8FF"), (0.25, "#B9A8FF"), (0.42, "#F05CFF"), (0.6, "#A62BFF"), (0.8, "#2F8BFF"), (1, "#27C8FF")):
+            sw.setColorAt(t, QColor(col) if on or hover else QColor(col).darker(165))
+        p.setBrush(Qt.NoBrush)
+        for w, o in ((38, 0.05), (28, 0.08), (20, 0.12), (13, 0.2)):       # halo
+            p.setOpacity(o * (1.0 if on else 0.5))
+            p.setPen(QPen(sw, w))
+            p.drawEllipse(c, r, r)
+        p.setOpacity(1)
+        g = QRadialGradient(c, r)
+        g.setColorAt(0, QColor(46, 24, 120) if on else QColor(24, 26, 84))
+        g.setColorAt(1, QColor(6, 9, 44))
+        p.setBrush(g)
+        p.setPen(QPen(sw, 6))
+        p.drawEllipse(c, r, r)
+        p.setPen(QPen(QColor(255, 255, 255, 170 if on else 60), 1.4))
+        p.setBrush(Qt.NoBrush)
+        p.drawEllipse(c, r + 1, r + 1)
+        ic = pixmap("micro", "#EBD9FF" if on or hover else "#9AA2DC", 92, k, 1.35)
+        p.drawPixmap(QPointF(n / 2 - 46, n / 2 - 46), ic)
+        p.end()
+        self._ring[key] = pm
+        return pm
+
+    def _wave(self, p, x0, x1, vals, col, col2):
+        """Onde fuselée ; la valeur la plus récente est contre le bouton."""
+        n, mid, w = 30, self.height() / 2, x1 - x0
+        if w == 0:
+            return
+        chunk = list(vals)
+        pts = [max(chunk[i * 4: i * 4 + 4]) for i in range(n)]
+        line = QPainterPath(QPointF(x0, mid))
+        line.cubicTo(x0 + w * 0.25, mid - 22, x0 + w * 0.3, mid + 14, x0 + w * 0.5, mid)
+        line.lineTo(x1, mid)
+        g = QLinearGradient(x0, 0, x1, 0)
+        g.setColorAt(0, QColor(0, 0, 0, 0))
+        g.setColorAt(0.45, QColor(col))
+        g.setColorAt(1, QColor(col2))
+        p.setPen(QPen(g, 1.6))
+        p.setBrush(Qt.NoBrush)
+        p.drawPath(line)
+        for i, v in enumerate(pts):
+            f = (i + 0.5) / n
+            x = x0 + w * (0.28 + 0.68 * f)
+            shape = math.sin(math.pi * f) ** 0.7
+            h = 2 + 62 * shape * min(1.0, v * 1.6) ** 0.6
+            p.setPen(QPen(g, 2.4, Qt.SolidLine, Qt.RoundCap))
+            p.drawLine(QPointF(x, mid - h), QPointF(x, mid + h))
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        c = self.width() / 2
+        span = min(c - 10, 360)
+        self._wave(p, c - span, c - 90, self.a, "#8A2BFF", "#F07BFF")
+        self._wave(p, c + span, c + 90, self.b, "#1F6BFF", "#59D8FF")
+        p.drawPixmap(QPointF(c - 103, self.height() / 2 - 103), self._disc(self.on, self.underMouse() or self.hasFocus()))
+
+    def enterEvent(self, e):
+        self.update()
+
+    def leaveEvent(self, e):
+        self.update()
+
+
+class Toggle(QAbstractButton):
+    def __init__(self, name):
+        super().__init__()
+        self.setCheckable(True)
+        self.setAccessibleName(name)
+        self.setFixedSize(70, 36)
+        self.setCursor(Qt.PointingHandCursor)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        g = QLinearGradient(0, 0, r.width(), 0)
+        on = self.isChecked()
+        g.setColorAt(0, QColor("#7A25E6" if on else "#232C70"))
+        g.setColorAt(1, QColor("#C23CFF" if on else "#2D3784"))
+        p.setPen(QPen(QColor(CYAN) if self.hasFocus() else QColor("#D98BFF" if on else "#5C67B8"), 1.2))
+        p.setBrush(g)
+        p.drawRoundedRect(r, r.height() / 2, r.height() / 2)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("white" if on else "#AEB6E6"))
+        d = r.height() - 7
+        p.drawEllipse(QRectF(r.right() - d - 4 if on else r.x() + 4, r.y() + 3.5, d, d))
+
+
+class Gauge(QWidget):
+    """Jauge en arc ; vide si la mesure n'est pas disponible."""
+
+    def __init__(self, name, color=MINT):
+        super().__init__()
+        self.name, self.color, self.frac, self.txt = name, color, None, "–"
+        self.setMinimumSize(74, 98)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.setAccessibleName(name)
+
+    def set(self, frac, txt, color=None):
+        color = color or self.color
+        if (frac, txt, color) != (self.frac, self.txt, self.color):
+            self.frac, self.txt, self.color = frac, txt, color
+            self.setToolTip(f"{self.name} : {txt}")
+            self.update()
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        d = min(self.width(), self.height()) - 10
+        r = QRectF((self.width() - d) / 2, 5, d, d)
+        p.setPen(QPen(QColor(140, 148, 220, 80), 7, Qt.SolidLine, Qt.FlatCap))
+        p.drawArc(r, 225 * 16, -270 * 16)
+        if self.frac is not None:
+            p.setPen(QPen(QColor(self.color), 7, Qt.SolidLine, Qt.FlatCap))
+            p.drawArc(r, 225 * 16, -int(270 * 16 * max(0.0, min(1.0, self.frac))))
+        f = QFont(self.font())
+        f.setPixelSize(12)
+        p.setFont(f)
+        p.setPen(QColor(TEXT))
+        p.drawText(r.adjusted(0, -16, 0, -16), Qt.AlignCenter, self.name)
+        f.setPixelSize(15 if len(self.txt) < 6 else 10)
+        f.setBold(True)
+        p.setFont(f)
+        p.drawText(r.adjusted(-6, 9, 6, 9), Qt.AlignCenter, self.txt)
+
+
+class Avatar(QWidget):
+    """Vignette de la voix : initiale sur dégradé (aucune photo n'est demandée ni stockée)."""
+
+    def __init__(self):
+        super().__init__()
+        self.setFixedSize(84, 84)
+        self.name = ""
+
+    def set(self, name):
+        self.name = name
+        self.update()
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        g = QLinearGradient(r.topLeft(), r.bottomRight())
+        g.setColorAt(0, QColor("#B63DFF" if self.name else "#34407F"))
+        g.setColorAt(1, QColor("#2F5BFF" if self.name else "#1C2560"))
+        p.setBrush(g)
+        p.setPen(QPen(QColor("#D98BFF" if self.name else "#5C67B8"), 1.4))
+        p.drawRoundedRect(r, 12, 12)
+        if self.name:
+            f = QFont(self.font())
+            f.setPixelSize(40)
+            f.setBold(True)
+            p.setFont(f)
+            p.setPen(QColor("white"))
+            p.drawText(r, Qt.AlignCenter, self.name[0].upper())
+        else:
+            p.drawPixmap(QPointF(22, 22), pixmap("micro", DIM, 40, self.devicePixelRatioF()))
+
+
+class ModeCard(QAbstractButton):
+    def __init__(self, name, icon, tip):
+        super().__init__()
+        self.name, self.ic, self.sub = name, icon, ""
+        self.setCheckable(True)
+        self.setFixedHeight(74)
+        self.setMinimumWidth(112)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setAccessibleName(name)
+        self.setToolTip(tip)
+
+    def set(self, sub):
+        if sub != self.sub:
+            self.sub = sub
+            self.update()
+
+    def paintEvent(self, _):
+        from PySide6.QtGui import QFontMetrics
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        on = self.isChecked()
+        if on:
+            g = QLinearGradient(0, 0, 0, r.height())
+            g.setColorAt(0, QColor("#A92BFF"))
+            g.setColorAt(1, QColor("#5E17C4"))
+            p.setBrush(g)
+        else:
+            p.setBrush(QColor(38, 52, 130, 150 if self.underMouse() else 105))
+        p.setPen(QPen(QColor(CYAN) if self.hasFocus() else QColor("#E3A2FF") if on else QColor(132, 142, 255, 120), 1.3))
+        p.drawRoundedRect(r, 11, 11)
+        f = QFont(self.font())
+        f.setPixelSize(15 if self.width() > 148 else 12)
+        f.setBold(True)
+        w = QFontMetrics(f).horizontalAdvance(self.name)
+        while w + 42 > self.width() and f.pixelSize() > 10:       # fenêtre étroite
+            f.setPixelSize(f.pixelSize() - 1)
+            w = QFontMetrics(f).horizontalAdvance(self.name)
+        x = (self.width() - w - 30) / 2
+        p.drawPixmap(QPointF(x, 14), pixmap(self.ic, TEXT, 22, self.devicePixelRatioF()))
+        p.setFont(f)
+        p.setPen(QColor(TEXT))
+        p.drawText(QRectF(x + 30, 12, w + 8, 26), Qt.AlignVCenter, self.name)
+        f.setPixelSize(12)
+        f.setBold(False)
+        p.setFont(f)
+        p.setPen(QColor(TEXT if on else DIM))
+        p.drawText(QRectF(0, 42, self.width(), 20), Qt.AlignCenter, self.sub)
+
+    def enterEvent(self, e):
+        self.update()
+
+    def leaveEvent(self, e):
+        self.update()
+
+
+def pix(name, color=TEXT, size=22) -> QLabel:
+    w = QLabel()
+    w.setPixmap(pixmap(name, color, size))
+    return w
+
+
+def titled(card: Card, icon: str, text: str, extra="") -> Card:
+    h = row(pix(icon), label(text, "cardtitle"), label(extra, "dim"))
+    line = QFrame()
+    line.setObjectName("sep")
+    line.setFixedHeight(1)
+    card.add(h, line)
+    return card
+

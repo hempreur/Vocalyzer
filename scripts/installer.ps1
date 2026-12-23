@@ -79,14 +79,7 @@ try {
     }
 
     if (-not $SansRaccourci) {
-        $shell = New-Object -ComObject WScript.Shell
-        foreach ($d in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {
-            $l = $shell.CreateShortcut((Join-Path $d 'Neural Voice Studio AI.lnk'))
-            $l.TargetPath = Join-Path $Racine '.venv\Scripts\pythonw.exe'
-            $l.Arguments = '-m vocalyzer'
-            $l.WorkingDirectory = $Racine
-            $l.Save()
-        }
+        & (Join-Path $PSScriptRoot 'raccourci.ps1')
     }
 
     $cable = Get-CimInstance Win32_SoundDevice | Where-Object { $_.Name -match 'VB-Audio|VoiceMeeter' }

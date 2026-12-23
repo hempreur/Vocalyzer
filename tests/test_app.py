@@ -92,7 +92,7 @@ class FakeClient:
 def win():
     from PySide6.QtWidgets import QApplication
     from vocalyzer.ui.app import Window
-    from vocalyzer.ui.widgets import QSS
+    from vocalyzer.ui.style import QSS
     app = QApplication.instance() or QApplication([])
     app.setStyleSheet(QSS)
     w = Window(FakeClient())
@@ -136,8 +136,40 @@ def test_chaque_reglage_est_transmis_au_moteur(win):
 
 def test_indicateur_de_conversion(win):
     win.s.profile_id = 1
-    for kw, t in (({"running": False}, "ARRÊTÉ"), ({"running": True, "converting": True}, "CONVERSION ACTIVE"),
-                  ({"running": True, "bypass": True}, "VOIX RÉELLE"), ({"running": True}, "muette")):
+    for kw, t in (({"running": False}, "ARRÊTÉ"), ({"running": True, "converting": True}, "Conversion active"),
+                  ({"running": True, "bypass": True}, "Voix réelle"), ({"running": True}, "muette"),
+                  ({"running": True, "muted": True}, "Micro coupé")):
         win._pill(status(**kw))
-        assert t in win.pill.text()
+        assert t in win.pill.text() and win.pages[0].pill.text() == win.pill.text()
     win.s.profile_id = 0
+
+
+def test_accueil_pilote_les_vrais_reglages(win):
+    from vocalyzer.config import MODES
+    d = win.pages[0]
+    assert len(win.pages) == 10 and win.nav.count() == 10
+    d.modes["ULTRA QUALITY"].click()
+    assert win.s.mode == "ULTRA QUALITY" and win.s.engine() is MODES["ULTRA QUALITY"]
+    d.dev["input"].setCurrentIndex(1)
+    d.dev["input"].activated.emit(1)
+    assert win.s.routing.input == "W|Mic"
+    n = len(win.client.sent)
+    d.sw.click()
+    assert not d.sw.isChecked() and win.client.sent[n:][-1][0] == "start"     # l'état vient du moteur
+    win.st = {"running": True}
+    d.orb.click()
+    assert win.client.sent[-1][0] == "stop"
+
+
+def test_agrandir_et_restaurer(win):
+    g = win.geometry()
+    win.toggle_full()
+    assert win.full and win.geometry() == win.screen().availableGeometry()
+    win.toggle_full()
+    assert win.geometry() == g
+
+
+def test_images_presentes():
+    from vocalyzer.ui.style import _P, IMAGES, pixmap
+    assert all((IMAGES / n).stat().st_size > 1000 for n in ("logo.png", "icone.ico", "icone.png"))
+    assert _P and pixmap

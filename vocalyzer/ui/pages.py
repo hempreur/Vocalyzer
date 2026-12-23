@@ -9,16 +9,17 @@ from pathlib import Path
 
 from PySide6.QtCore import QProcess, QProcessEnvironment, Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QKeySequence
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QGridLayout,
-                               QInputDialog, QKeySequenceEdit, QLineEdit, QListWidget, QListWidgetItem,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFrame, QGridLayout,
+                               QHBoxLayout, QInputDialog, QKeySequenceEdit, QLineEdit, QListWidget, QListWidgetItem,
                                QMessageBox, QPlainTextEdit, QProgressBar, QSpinBox, QTableWidget,
                                QTableWidgetItem, QVBoxLayout)
 
 from .. import __version__, hardware, models, paths
 from ..audio import files, quality
 from ..config import CUSTOM, MODES, Engine
-from .widgets import (BLUE, OK, TEXT, VIOLET, WARN, Bind, Card, Meter, Page, Param, Stat, Waveform,
-                      button, label, row)
+from .style import CYAN, MAGENTA, OK, TEXT, VIOLET, WARN, icon
+from .widgets import (Avatar, Bind, Card, Gauge, Meter, ModeCard, Orb, Page, Param, Pill, Stat, Toggle, Waveform, button,
+                      label, pix, row, titled)
 
 CABLE_URL = "https://vb-audio.com/Cable/"
 
@@ -87,67 +88,250 @@ class VoicePicker(QComboBox):
         self.setCurrentIndex(max(0, self.findData(self.ctx.s.profile_id)))
 
 
+def attente(eng) -> int:
+    """Son attendu par le moteur, hors calcul et pilotes (ms)."""
+    return (eng.block + eng.crossfade + 1 + eng.lookahead) * 10 + round(eng.safety_ms)
+
+
 class Dashboard(Page):
-    title = "Tableau de bord"
+    title = "Accueil"
+    icon = "accueil"
+    header = False
+    CARDS = (("ULTRA LOW LATENCY", "Ultra Rapide", "eclair", "ULTRA LOW LATENCY : priorité à la rapidité"),
+             ("BALANCED", "Équilibré", "reglages", "BALANCED : compromis entre qualité et rapidité"),
+             ("ULTRA QUALITY", "Haute Qualité", "diamant", "ULTRA QUALITY : priorité au naturel de la voix"),
+             (CUSTOM, "Personnalisé", "perso", "CUSTOM : réglages de la page Performances"))
 
     def build(self):
-        c = Card()
-        self.voice = VoicePicker(self.ctx)
-        self.go = button("Démarrer", self.ctx.toggle, True)
-        c.add(row(label("Voix"), self.voice, self.go))
+        self.v.setContentsMargins(14, 12, 14, 14)
+        self.v.setSpacing(12)
+        top = QHBoxLayout()
+        top.setSpacing(16)
+        self.v.addLayout(top, 1)
+        mid = QVBoxLayout()
+        mid.setSpacing(10)
+        mid.addStretch(1)
+        top.addLayout(mid, 1)
+        sep = QFrame()
+        sep.setObjectName("sep")
+        sep.setFixedWidth(1)
+        top.addWidget(sep)
+        side = QVBoxLayout()
+        side.setSpacing(12)
+        top.addLayout(side)
+
+        self.pill = Pill(big=True)
+        mid.addWidget(self.pill, 0, Qt.AlignHCenter)
+        self.orb = Orb()
+        self.orb.clicked.connect(self.ctx.toggle)
+        mid.addWidget(self.orb)
+        t = label("Conversion vocale en direct", "title")
+        self.sw = Toggle("Conversion vocale en direct")
+        self.sw.setToolTip("Démarrer ou arrêter")
+        self.sw.clicked.connect(self._switch)
+        h = QHBoxLayout()
+        h.setSpacing(20)
+        h.addStretch()
+        h.addWidget(t)
+        h.addWidget(self.sw)
+        h.addStretch()
+        mid.addLayout(h)
         self.hint = label("", "dim", True)
-        c.add(self.hint)
-        self.v.addWidget(c)
-        c = Card("Signal")
-        self.wi, self.wo, self.mi, self.mo = Waveform(BLUE), Waveform(VIOLET), Meter(), Meter()
-        c.add(label("Microphone", "dim"), self.wi, self.mi, label("Sortie", "dim"), self.wo, self.mo)
-        self.v.addWidget(c)
-        c = Card("En direct")
+        self.hint.setAlignment(Qt.AlignCenter)
+        mid.addWidget(self.hint)
+        mid.addStretch(1)
+
+        c = Card()
+        self.face, self.voice = Avatar(), VoicePicker(self.ctx)
+        self.voice.setObjectName("voix")
+        self.sub = label("", "dim")
+        self.pre = button("  Préécoute", self.ctx.preview_active, tip="Convertit un fichier parlé avec la voix active")
+        self.pre.setObjectName("neon")
+        self.pre.setIcon(icon("onde", MAGENTA))
+        vv = QVBoxLayout()
+        vv.setSpacing(3)
+        vv.addWidget(label("Voix active", "cardtitle"))
+        vv.addWidget(self.voice)
+        vv.addWidget(self.sub)
+        h = QHBoxLayout()
+        h.setSpacing(16)
+        h.addWidget(self.face)
+        h.addLayout(vv, 1)
+        h.addWidget(self.pre)
+        c.add(h)
+        c.v.setContentsMargins(14, 10, 16, 10)
+        mid.addWidget(c)
+
+        h = QHBoxLayout()
+        h.setSpacing(12)
+        self.modes = {}
+        for mode, name, ic, tip in self.CARDS:
+            b = self.modes[mode] = ModeCard(name, ic, tip)
+            b.clicked.connect(lambda _=False, m=mode: (self.ctx.set_mode(m), self._modes()))
+            h.addWidget(b)
+        mid.addLayout(h)
+        mid.addStretch(1)
+
+        c = titled(Card(), "micro", "Niveaux audio")
+        self.mi, self.mo = Meter(), Meter()
         g = QGridLayout()
-        self.st = {k: Stat(n, t) for k, n, t in (
-            ("lat", "Latence mesurée", "Du son capté par le micro à sa sortie vers le câble virtuel, "
-                                       "d'après les horodatages du pilote audio."),
-            ("inf", "Calcul IA (médiane)", ""), ("lost", "Blocs perdus", "Blocs jetés car le calcul était en retard."),
-            ("cut", "Coupures de sortie", ""), ("gpu", "GPU", ""), ("vram", "VRAM", ""), ("cpu", "CPU", ""),
-            ("ram", "RAM", ""))}
-        for i, s in enumerate(self.st.values()):
-            g.addWidget(s, i // 4, i % 4)
+        g.setHorizontalSpacing(14)
+        for i, (ic, n, m) in enumerate((("micro", "Entrée Micro", self.mi), ("haut-parleur", "Sortie (Voix modifiée)", self.mo))):
+            g.addWidget(pix(ic, TEXT, 28), i * 2, 0, 2, 1)
+            g.addWidget(label(n), i * 2, 1)
+            g.addWidget(m, i * 2 + 1, 1)
+        g.setColumnStretch(1, 1)
         c.add(g)
-        self.model, self.mic = label("", "dim"), label("", "dim")
-        c.add(self.model, self.mic)
+        self.side = [c]
+        side.addWidget(c)
+
+        c = titled(Card(), "ecran", "Performances", "(en direct)")
+        self.side.append(c)
+        self.ga = {"gpu": Gauge("GPU"), "cpu": Gauge("CPU"), "vram": Gauge("VRAM", VIOLET), "ram": Gauge("RAM", CYAN)}
+        h = QHBoxLayout()
+        h.setSpacing(4)
+        for w in self.ga.values():
+            h.addWidget(w)
+        c.add(h)
+        box = Card()
+        self.lat = label("–", "value")
+        h = QHBoxLayout()
+        h.addStretch()
+        h.addWidget(pix("chrono", OK, 34))
+        h.addSpacing(8)
+        lv = QVBoxLayout()
+        lv.setSpacing(0)
+        lv.addWidget(label("Latence mesurée"), 0, Qt.AlignHCenter)
+        lv.addWidget(self.lat, 0, Qt.AlignHCenter)
+        h.addLayout(lv)
+        h.addStretch()
+        box.add(h)
+        box.v.setContentsMargins(10, 7, 10, 7)
+        box.setToolTip("Du son capté par le micro à sa sortie vers le câble virtuel, d'après les horodatages du pilote audio.")
+        c.add(box)
+        self.st = {"inf": Stat("Calcul IA", "Durée médiane de calcul par bloc."), "lost": Stat("Blocs perdus", "Blocs jetés car le calcul était en retard."),
+                   "cut": Stat("Coupures", "Coupures de sortie : la réserve de son s'est vidée.")}
+        h = QHBoxLayout()
+        for w in self.st.values():
+            h.addWidget(w)
+        self.model = label("", "dim", True)
+        c.add(h, self.model)
+        side.addWidget(c)
+        side.addStretch()
+
+        c = Card()
+        c.v.setContentsMargins(18, 9, 18, 11)
+        h = QHBoxLayout()
+        h.setSpacing(14)
+        self.dev = {}
+        for k, ic, n in (("input", "micro", "Microphone (Entrée)"), ("output", "haut-parleur", "Sortie (Micro virtuel)")):
+            if k == "output":
+                h.addWidget(pix("echange", TEXT, 34))
+            h.addWidget(pix(ic, TEXT, 34))
+            vv = QVBoxLayout()
+            vv.setSpacing(4)
+            w = self.dev[k] = QComboBox()
+            w.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            w.setMinimumWidth(170)
+            w.setAccessibleName(n)
+            w.activated.connect(lambda _=0, k=k: self.ctx.pick_device(k, self.dev[k].currentData()))
+            vv.addWidget(label(n))
+            vv.addWidget(w)
+            h.addLayout(vv, 1)
+        h.addSpacing(8)
+        self.link_ic, self.mic = pix("valide", OK, 26), label("")
+        h.addWidget(self.link_ic)
+        h.addWidget(self.mic)
+        c.add(h)
         self.v.addWidget(c)
+        self.p50 = None
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        w = 396 if self.width() >= 1050 else 340
+        for c in self.side:
+            c.setFixedWidth(w)
+        self.voice.setMinimumWidth(220 if self.width() >= 1050 else 140)
+
+    def _switch(self):
+        self.sw.setChecked(not self.sw.isChecked())      # l'état affiché vient toujours du moteur
+        self.ctx.toggle()
+
+    def _modes(self):
+        for m, b in self.modes.items():
+            e = self.ctx.s.custom if m == CUSTOM else MODES[m]
+            b.setChecked(m == self.ctx.s.mode)
+            b.set(f"≈ {round((attente(e) + self.p50) / 10) * 10} ms" if self.p50 else f"{attente(e)} ms + calcul")
 
     def refresh(self):
         self.voice.reload()
+        p = self.ctx.profile()
+        self.face.set(p["name"] if p else "")
+        self.sub.setText("Modèle : RVC" if p else "Votre voix réelle, avec les effets du Studio")
+        self.pre.setEnabled(bool(p and p["model"]))
         miss = models.missing(False)
         self.hint.setText("Modèles IA non téléchargés : ouvrez Paramètres." if miss else
                           "" if self.voice.count() > 1 else "Aucune voix prête : créez-en une dans « Création de voix ».")
         self.hint.setVisible(bool(self.hint.text()))
+        for k, w in self.dev.items():
+            fill_devices(self.ctx, w, k)
+        t, col, ic = {"ok": ("Connecté", OK, "valide"), "autre": ("Sortie sans\nmicro virtuel", WARN, "diagnostic"),
+                      "absent": ("Micro virtuel\nnon installé", WARN, "diagnostic")}[cable_state(self.ctx)]
+        self.mic.setText(t)
+        self.mic.setStyleSheet(f"color:{col};font-size:14px;font-weight:700")
+        self.link_ic.setPixmap(icon(ic, col, 26).pixmap(26, 26))
+        self._modes()
 
     def on_status(self, st):
-        self.go.setText("Arrêter" if st["running"] else "Démarrer")
-        self.wi.push(st["wave_in"])
-        self.wo.push(st["wave_out"])
-        self.mi.set(st["in_db"] if st["running"] else -60)
-        self.mo.set(st["out_db"] if st["running"] else -60)
+        run = st["running"]
+        self.sw.setChecked(run)
+        self.orb.set(run, st["wave_in"], st["wave_out"])
+        self.mi.set(st["in_db"] if run else -60)
+        self.mo.set(st["out_db"] if run else -60)
         lat = st["latency_ms"]
-        self.st["lat"].set(f"{lat:.0f} ms" if lat else "–", TEXT if not lat else OK if lat < 150 else WARN)
+        self.lat.setText(f"{lat:.0f} ms" if lat else "–")
+        self.lat.setStyleSheet(f"color:{OK if lat else TEXT};font-size:24px;font-weight:700")
         self.st["inf"].set(f"{st['infer_p50']:.0f} ms" if st["infer_p50"] else "–")
-        self.st["lost"].set(st["dropped"], WARN if st["dropped"] else TEXT)
+        self.st["lost"].set(st["dropped"], WARN if st["dropped"] > 6 else TEXT)
         self.st["cut"].set(st["underruns"], WARN if st["underruns"] > 2 else TEXT)
         self.model.setText(f"Modèle actif : {st['voice'] or 'aucun'}   ·   {st['device'] or 'IA non chargée'}")
+        if st["infer_p50"] and (self.p50 is None or abs(self.p50 - st["infer_p50"]) > 8):
+            self.p50 = st["infer_p50"]
+            self._modes()
 
     def on_usage(self, u):
-        self.st["gpu"].set("indisponible" if u["gpu"] is None else f"{u['gpu']} %")
-        self.st["vram"].set("indisponible" if u["vram"] is None else f"{u['vram']:.1f} / {u['vram_total']:.0f} Go")
-        self.st["cpu"].set(f"{u['cpu']:.0f} %")
-        self.st["ram"].set(f"{u['ram']:.1f} / {u['ram_total']:.0f} Go", WARN if u["ram"] > 0.92 * u["ram_total"] else TEXT)
-        cable = self.ctx.devices.get("cable")
-        self.mic.setText("Micro virtuel : " + ("détecté" if cable else "non installé (voir Routage audio)"))
+        def g(k, frac, txt):
+            self.ga[k].set(frac, txt)
+        g("gpu", None if u["gpu"] is None else u["gpu"] / 100, "–" if u["gpu"] is None else f"{u['gpu']}%")
+        g("cpu", u["cpu"] / 100, f"{u['cpu']:.0f}%")
+        g("vram", None if u["vram"] is None else u["vram"] / u["vram_total"],
+          "–" if u["vram"] is None else f"{u['vram']:.1f} / {u['vram_total']:.0f} Go")
+        r = u["ram"] / u["ram_total"]
+        self.ga["ram"].set(r, f"{u['ram']:.1f} / {u['ram_total']:.0f} Go", WARN if r > 0.92 else CYAN)
+
+
+def fill_devices(ctx, w, k):
+    w.clear()
+    w.addItem("Périphérique par défaut", "")
+    for x in ctx.devices.get("inputs" if k in ("input", "aux") else "outputs", []):
+        w.addItem(x["name"], x["id"])
+    cur = getattr(ctx.s.routing, k)
+    if cur and w.findData(cur) < 0:
+        w.addItem(cur.partition("|")[2] + " (absent)", cur)
+    w.setCurrentIndex(max(0, w.findData(cur)))
+
+
+def cable_state(ctx) -> str:
+    d = ctx.devices
+    if not d.get("cable"):
+        return "absent"
+    out = ctx.s.routing.output
+    return "ok" if any(x["id"] == out and x["virtual"] for x in d.get("outputs", [])) else "autre"
 
 
 class Live(Page):
     title = "Conversion en direct"
+    icon = "onde"
 
     def build(self):
         c = Card()
@@ -212,6 +396,7 @@ class Live(Page):
 
 class Library(Page):
     title = "Bibliothèque de voix"
+    icon = "voix"
 
     def build(self):
         self.list = QListWidget()
@@ -277,8 +462,8 @@ class Library(Page):
                 return self.ctx.toast("Cette voix n'est pas encore entraînée.")
             self.ctx.select_profile(p["id"])
 
-    def preview(self):
-        p = self.one()
+    def preview(self, p=None):
+        p = p or self.one()
         if not p or not p["model"]:
             return
         src, _ = QFileDialog.getOpenFileName(self, "Fichier parlé à convertir", "", files.FILTER)
@@ -331,6 +516,7 @@ class Library(Page):
 
 class Create(Page):
     title = "Création de voix"
+    icon = "creer"
 
     def build(self):
         self.proc, self.buf, self.training_pid = None, b"", 0
@@ -547,6 +733,7 @@ class Create(Page):
 
 class Studio(Page):
     title = "Studio audio"
+    icon = "reglages"
 
     def build(self):
         self.b = b = Bind(self.ctx, lambda: self.ctx.s.effects)
@@ -611,6 +798,7 @@ class Studio(Page):
 
 class Sounds(Page):
     title = "Soundboard"
+    icon = "grille"
 
     def build(self):
         self.v.addLayout(row(button("Ajouter des sons…", self.add, True), button("Tout arrêter", lambda: self.ctx.call("stop_sounds"))))
@@ -684,6 +872,7 @@ class Sounds(Page):
 
 class RoutingPage(Page):
     title = "Routage audio"
+    icon = "haut-parleur"
 
     def build(self):
         self.combo = {}
@@ -724,30 +913,17 @@ class RoutingPage(Page):
         return w
 
     def _pick(self, k):
-        setattr(self.ctx.s.routing, k, self.combo[k].currentData())
-        self.ctx.push()
-        self.refresh()
+        self.ctx.pick_device(k, self.combo[k].currentData())
 
     def refresh(self):
         self.b.load()
-        d = self.ctx.devices
         for k, w in self.combo.items():
-            w.clear()
-            w.addItem("Périphérique par défaut", "")
-            for x in d.get("inputs" if k in ("input", "aux") else "outputs", []):
-                w.addItem(x["name"], x["id"])
-            cur = getattr(self.ctx.s.routing, k)
-            if cur and w.findData(cur) < 0:
-                w.addItem(cur.partition("|")[2] + " (absent)", cur)
-            w.setCurrentIndex(max(0, w.findData(cur)))
-        cable, out = d.get("cable"), self.ctx.s.routing.output
-        if not cable:
-            t, col = ("Aucun micro virtuel détecté. Installez VB-CABLE (gratuit, donationware) depuis sa page "
-                      "officielle, redémarrez Windows, puis actualisez."), WARN
-        elif any(x["id"] == out and x["virtual"] for x in d.get("outputs", [])):
-            t, col = "Prêt : la voix est envoyée au micro virtuel.", OK
-        else:
-            t, col = "Micro virtuel détecté, mais la sortie choisie n'y mène pas : sélectionnez « CABLE Input ».", WARN
+            fill_devices(self.ctx, w, k)
+        t, col = {"absent": ("Aucun micro virtuel détecté. Installez VB-CABLE (gratuit, donationware) depuis sa page "
+                             "officielle, redémarrez Windows, puis actualisez.", WARN),
+                  "ok": ("Prêt : la voix est envoyée au micro virtuel.", OK),
+                  "autre": ("Micro virtuel détecté, mais la sortie choisie n'y mène pas : sélectionnez « CABLE Input ».",
+                            WARN)}[cable_state(self.ctx)]
         self.state.setText(t)
         self.state.setStyleSheet(f"color:{col}")
 
@@ -759,6 +935,7 @@ class RoutingPage(Page):
 
 class Perf(Page):
     title = "Performances"
+    icon = "courbe"
 
     def build(self):
         c = Card("Mode")
@@ -833,6 +1010,7 @@ class Perf(Page):
 
 class SettingsPage(Page):
     title = "Paramètres"
+    icon = "engrenage"
     NAMES = {"bypass": "Couper/rétablir la conversion", "mute": "Couper/rétablir le micro",
              "start_stop": "Démarrer/arrêter", "next_profile": "Voix suivante", "stop_sounds": "Arrêter les sons"}
 
@@ -908,6 +1086,7 @@ class SettingsPage(Page):
 
 class Diagnostics(Page):
     title = "Diagnostics"
+    icon = "diagnostic"
 
     def build(self):
         c = Card("Matériel")
