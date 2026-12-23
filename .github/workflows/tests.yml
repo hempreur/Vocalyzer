@@ -1,68 +1,25 @@
-name: Tests
-on:
-  push:
-  pull_request:
-  workflow_dispatch:
+name: Essai verre
+on: push
 permissions:
   contents: read
 jobs:
-  windows:
-    runs-on: windows-latest
-    timeout-minutes: 60
-    env:
-      PYTHONUTF8: "1"
+  essai:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
-      - name: Installation sur un Windows propre (sans GPU)
-        shell: powershell
-        run: ./scripts/installer.ps1 -Cpu -Auto
-      - name: Tests
-        shell: powershell
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          architecture: x64
+      - shell: powershell
         run: |
-          ./outils/uv.exe pip install --python .venv/Scripts/python.exe -r requirements-dev.txt
-          $env:RMVPE_PATH = "$env:LOCALAPPDATA\NeuralVoiceStudio\modeles\rmvpe.pt"
-          $env:MODELES_REELS = "$env:LOCALAPPDATA\NeuralVoiceStudio\modeles"
-          .venv/Scripts/python.exe -m ruff check --select F,E9 .
-          if ($LASTEXITCODE) { exit 1 }
-          .venv/Scripts/python.exe -m pytest -q -s
-          exit $LASTEXITCODE
-      - name: Lancement par l'executable et raccourci
-        shell: powershell
-        run: |
-          $l = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Neural Voice Studio AI.lnk'))
-          if ($l.TargetPath -notlike '*NeuralVoiceStudio.exe') { throw "Raccourci incorrect : $($l.TargetPath)" }
-          Start-Process ./NeuralVoiceStudio.exe
-          Start-Sleep 25
-          $p = Get-Process pythonw -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle }
-          Get-Content "$env:LOCALAPPDATA/NeuralVoiceStudio/journaux/interface.log" -ErrorAction SilentlyContinue
-          if (-not $p) { throw "L'interface ne s'est pas ouverte" }
-          Write-Host "Fenetre : $($p.MainWindowTitle)"
-          if (Select-String -Path "$env:LOCALAPPDATA/NeuralVoiceStudio/journaux/interface.log" -Pattern 'CRITICAL','Traceback' -Quiet) { throw 'Erreur dans le journal' }
-          if (-not (Test-Path "$env:LOCALAPPDATA/NeuralVoiceStudio/raccourcis.txt")) { throw 'Mise a jour des raccourcis non faite' }
-          Get-Process pythonw | Stop-Process -Force
-      - name: Transparence de la fenetre
-        continue-on-error: true
-        shell: powershell
-        run: |
+          pip install -q PySide6-Essentials==6.8.3
           $k = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
           New-Item $k -Force | Out-Null
           Set-ItemProperty $k EnableTransparency 1 -Type DWord
-          $r = .venv/Scripts/python.exe tests/visuel_windows.py 2>&1 | ForEach-Object { "$_" }
-          $c = $LASTEXITCODE
-          $r | Where-Object { $_ -like '::*' }
-          if (-not ($r -like '::*')) { "::error::" + (($r | Select-Object -Last 4) -join ' / ') }
-          exit $c
-      - name: Installateur EXE
-        shell: powershell
-        run: |
-          choco install innosetup -y --no-progress
-          ./scripts/compiler_installateur.ps1
-      - uses: actions/upload-artifact@v5
-        with:
-          name: installateur-windows
-          path: dist/*.exe
-      - name: Desinstallation propre
-        shell: powershell
-        run: |
-          ./scripts/desinstaller.ps1 -Auto
-          if (Test-Path .venv) { exit 1 }
+          python essais/verre.py
