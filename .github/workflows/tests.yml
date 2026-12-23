@@ -1,0 +1,42 @@
+name: Tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installation sur un Windows propre (sans GPU)
+        shell: powershell
+        run: ./scripts/installer.ps1 -Cpu -Auto
+      - name: Tests
+        shell: powershell
+        run: |
+          ./outils/uv.exe pip install --python .venv/Scripts/python.exe -r requirements-dev.txt
+          $env:RMVPE_PATH = "$env:LOCALAPPDATA\NeuralVoiceStudio\modeles\rmvpe.pt"
+          $env:MODELES_REELS = "$env:LOCALAPPDATA\NeuralVoiceStudio\modeles"
+          .venv/Scripts/python.exe -m ruff check --select F,E9 .
+          if ($LASTEXITCODE) { exit 1 }
+          .venv/Scripts/python.exe -m pytest -q -s
+          exit $LASTEXITCODE
+      - name: Installateur EXE
+        shell: powershell
+        run: |
+          choco install innosetup -y --no-progress
+          ./scripts/compiler_installateur.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installateur-windows
+          path: dist/*.exe
+      - name: Desinstallation propre
+        shell: powershell
+        run: |
+          ./scripts/desinstaller.ps1 -Auto
+          if (Test-Path .venv) { exit 1 }

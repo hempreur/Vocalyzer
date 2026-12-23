@@ -1,0 +1,7 @@
+[tool.ruff]
+line-length = 125
+extend-exclude = ["vocalyzer/ai/rvc"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::FutureWarning", "ignore::UserWarning"]

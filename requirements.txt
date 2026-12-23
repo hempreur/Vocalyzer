@@ -1,0 +1,11 @@
+# Versions testées ensemble (Python 3.12). torch est installé à part, en version CUDA 12.8.
+transformers==4.49.0
+numpy>=2.0,<2.3
+scipy>=1.14,<1.17
+safetensors>=0.5,<1
+soundfile==0.13.1
+sounddevice==0.5.2
+av==16.1.0
+PySide6-Essentials==6.8.3
+psutil==7.0.0
+nvidia-ml-py==12.575.51
